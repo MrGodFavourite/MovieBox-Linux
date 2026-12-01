@@ -10,8 +10,6 @@ A Linux build of [moviebox-tui](https://github.com/mesamirh/MovieBox-Tui), the t
 curl -fsSL https://raw.githubusercontent.com/MrGodFavourite/MovieBox-Linux/main/install.sh | bash
 ```
 
-**Android (Termux, aarch64)**: same command. It detects Termux automatically. Then run `pkg install termux-tools nodejs` and install VLC or MX Player.
-
 **Windows 10/11 (PowerShell)**
 
 ```powershell
@@ -33,8 +31,8 @@ Details: [docs/addons-mode.md](docs/addons-mode.md).
 
 ## Requirements
 
-- Linux x86_64 (Ubuntu 22.04+ / Linux Mint 21+), Windows 10/11 x86_64, or Android aarch64 via Termux
-- mpv or VLC (on Android, any video app such as VLC or MX Player)
+- Linux x86_64 (Ubuntu 22.04+ / Linux Mint 21+) or Windows 10/11 x86_64
+- mpv or VLC
 - A terminal; kitty is recommended
 
 ## Build from source

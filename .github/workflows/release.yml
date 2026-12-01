@@ -48,35 +48,8 @@ jobs:
           name: windows-x86_64
           path: dist/
 
-  build-android:
-    # Cross-compiled for Termux (aarch64 phones/tablets)
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: r26d
-      - run: cargo install cargo-ndk --locked
-      - name: Build
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: cargo ndk -t arm64-v8a -p 24 build --release --locked
-      - name: Package
-        run: |
-          mkdir -p dist
-          cp target/aarch64-linux-android/release/moviebox-tui-torrent dist/moviebox-tui-torrent-android-aarch64
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-aarch64
-          path: dist/
-
   publish:
-    needs: [build-linux, build-windows, build-android]
+    needs: [build-linux, build-windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-22.04
     permissions:
