@@ -5,7 +5,7 @@ set -euo pipefail
 APP_NAME="MovieBox-Linux"
 BIN_NAME="moviebox-tui-torrent"
 REPO="MrGodFavourite/MovieBox-Linux"
-# >>> Must match the asset name attached to your GitHub release <<<
+# >>> Must match the asset name attached to your GitHub release (Android overrides this below) <<<
 ASSET="moviebox-tui-torrent"
 DEFAULT_INSTALL_DIR="$HOME/.local/bin"
 
@@ -151,7 +151,7 @@ do_uninstall() {
     print_header
     log_step "Uninstalling $APP_NAME..."
     local found=0 path
-    local paths=("$HOME/.local/bin/$BIN_NAME" "/usr/local/bin/$BIN_NAME")
+    local paths=("$HOME/.local/bin/$BIN_NAME" "/usr/local/bin/$BIN_NAME" "${PREFIX:-/nonexistent}/bin/$BIN_NAME")
     [ -n "$CUSTOM_DIR" ] && paths+=("$CUSTOM_DIR/$BIN_NAME")
     command -v "$BIN_NAME" >/dev/null 2>&1 && paths+=("$(command -v "$BIN_NAME")")
     for path in "${paths[@]}"; do
@@ -176,12 +176,25 @@ command -v curl >/dev/null 2>&1 || { log_error "curl is required. Please install
 
 OS="$(uname -s)"; ARCH="$(uname -m)"
 if [ "$OS" != "Linux" ]; then
-    log_error "This build is for Linux only (detected: $OS)."; exit 1
+    log_error "This installer supports Linux and Android/Termux only (detected: $OS)."
+    log_error "On Windows, use install.ps1 (see the README)."; exit 1
 fi
-if [ "$ARCH" != "x86_64" ]; then
-    log_error "Unsupported architecture ($ARCH). This build is Linux x86_64 only."; exit 1
+
+# Termux (Android) reports "Linux" but uname -o says "Android"
+if [ "$(uname -o 2>/dev/null)" = "Android" ] || [ -n "${TERMUX_VERSION:-}" ]; then
+    case "$ARCH" in
+        aarch64|arm64) ;;
+        *) log_error "Unsupported Android architecture ($ARCH). Only aarch64 is built."; exit 1 ;;
+    esac
+    ASSET="moviebox-tui-torrent-android-aarch64"
+    DEFAULT_INSTALL_DIR="${PREFIX:-/data/data/com.termux/files/usr}/bin"
+    PLATFORM_NAME="Android/Termux (aarch64)"
+else
+    if [ "$ARCH" != "x86_64" ]; then
+        log_error "Unsupported architecture ($ARCH). Linux builds are x86_64 only."; exit 1
+    fi
+    PLATFORM_NAME="Linux (x86_64)"
 fi
-PLATFORM_NAME="Linux (x86_64)"
 
 if [ -n "$CUSTOM_DIR" ]; then INSTALL_DIR="$CUSTOM_DIR"; else INSTALL_DIR="$DEFAULT_INSTALL_DIR"; fi
 APP_PATH="$INSTALL_DIR/$BIN_NAME"

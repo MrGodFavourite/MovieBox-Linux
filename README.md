@@ -4,12 +4,22 @@ A Linux build of [moviebox-tui](https://github.com/mesamirh/MovieBox-Tui), the t
 
 ## Install / Update
 
+**Linux (x86_64)**
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MrGodFavourite/MovieBox-Linux/main/install.sh | bash
 ```
 
-Run it again any time to update, then start the app with `moviebox-tui-torrent`.
-It installs to `~/.local/bin`. Use `--uninstall` to remove it.
+**Android (Termux, aarch64)**: same command. It detects Termux automatically. Then run `pkg install termux-tools nodejs` and install VLC or MX Player.
+
+**Windows 10/11 (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/MrGodFavourite/MovieBox-Linux/main/install.ps1 | iex
+```
+
+Run the same command again any time to update, then start the app with `moviebox-tui-torrent`.
+Linux installs to `~/.local/bin`; use `--uninstall` to remove it.
 
 ## Features
 
@@ -23,8 +33,8 @@ Details: [docs/addons-mode.md](docs/addons-mode.md).
 
 ## Requirements
 
-- Linux x86_64 (Ubuntu 22.04+ / Linux Mint 21+)
-- mpv or VLC
+- Linux x86_64 (Ubuntu 22.04+ / Linux Mint 21+), Windows 10/11 x86_64, or Android aarch64 via Termux
+- mpv or VLC (on Android, any video app such as VLC or MX Player)
 - A terminal; kitty is recommended
 
 ## Build from source
