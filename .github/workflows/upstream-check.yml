@@ -1,0 +1,38 @@
+name: Check upstream
+
+# Every Monday: if mesamirh/MovieBox-Tui has a newer release than UPSTREAM_VERSION,
+# open an issue as a reminder. GitHub emails you about new issues.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mine="$(tr -d '[:space:]' < UPSTREAM_VERSION)"
+          latest="$(gh api repos/mesamirh/MovieBox-Tui/releases/latest --jq .tag_name)"
+          echo "mine=$mine latest=$latest"
+          [ "$mine" != "$latest" ] || { echo "Up to date."; exit 0; }
+          title="Upstream released $latest"
+          if [ -n "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
+            echo "Issue already open."; exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body \
+            "Upstream mesamirh/MovieBox-Tui has a new release: **$latest** (this fork is on $mine).
+
+          Update steps: see docs/UPSTREAM-UPDATE.md. Short version:
+
+              ./scripts/sync-upstream.sh $latest
+
+          Release notes: https://github.com/mesamirh/MovieBox-Tui/releases/tag/$latest"
