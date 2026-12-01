@@ -1792,8 +1792,12 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(args.contains(&"--user-agent=CustomUA".to_string()));
         assert!(args.contains(&"--referrer=https://example.com/".to_string()));
-        assert!(args.contains(&"--http-header-fields=Cookie: session=abc, token=123".to_string()));
-        assert!(args.contains(&"--http-header-fields=Accept: text/html, */*".to_string()));
+        assert!(
+            args.contains(
+                &"--http-header-fields-append=Cookie: session=abc, token=123".to_string()
+            )
+        );
+        assert!(args.contains(&"--http-header-fields-append=Accept: text/html, */*".to_string()));
     }
     static ENV_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -1881,7 +1885,7 @@ mod tests {
         assert!(args.iter().any(|a| a == "--referrer=https://4khdhub.one"));
         assert!(
             args.iter()
-                .any(|a| a == "--http-header-fields=Cookie: auth=token123")
+                .any(|a| a == "--http-header-fields-append=Cookie: auth=token123")
         );
         assert!(
             args.iter()
@@ -2065,7 +2069,8 @@ mod tests {
             &"--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=5".to_string()
         ));
         assert!(
-            args.iter().any(|a| a.starts_with("--http-header-fields="))
+            args.iter()
+                .any(|a| a.starts_with("--http-header-fields-append="))
                 || args
                     .iter()
                     .any(|a| a.starts_with("--ytdl-raw-options-append="))
