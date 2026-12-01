@@ -17,8 +17,8 @@ exclude = [
 version = "0.1.30"
 edition = "2024"
 description = "Terminal interface to find, download, and stream movies, TV shows, and live TV using local media players."
-repository = "https://github.com/mesamirh/MovieBox-Tui"
-homepage = "https://github.com/mesamirh/MovieBox-Tui"
+repository = "https://github.com/MrGodFavourite/MovieBox-Linux"
+homepage = "https://github.com/MrGodFavourite/MovieBox-Linux"
 license = "MIT OR Apache-2.0"
 keywords = ["tui", "moviebox", "streaming", "movies", "cli"]
 categories = ["command-line-utilities", "multimedia"]
@@ -61,6 +61,10 @@ tar = "0.4.44"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 tempfile = "3.17.1"
 librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
+
+[[bin]]
+name = "moviebox-tui-torrent"
+path = "src/main.rs"
 
 [lib]
 name = "moviebox_tui"

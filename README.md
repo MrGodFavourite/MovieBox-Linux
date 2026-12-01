@@ -1,165 +1,56 @@
-<div align="center">
+# MovieBox-Linux
 
-# MovieBox-TUI
+A Linux build of [moviebox-tui](https://github.com/mesamirh/MovieBox-Tui), the terminal movie and series browser written in Rust, with added support for Stremio addon streams, torrents and Nuvio plugins. It installs as `moviebox-tui-torrent`, so it never conflicts with the original app.
 
-**Terminal interface to find, download, and stream movies, TV shows, and live TV using local media players.**
+## Install / Update
 
-[ English ](README.md) • [ বাংলা ](README_BN.md) • [ हिन्दी ](README_HI.md) • [ Español ](README_ES.md)
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrGodFavourite/MovieBox-Linux/main/install.sh | bash
+```
 
-[![CI](https://img.shields.io/github/actions/workflow/status/mesamirh/MovieBox-Tui/ci.yml?branch=main&label=CI&logo=github&style=flat)](https://github.com/mesamirh/MovieBox-Tui/actions/workflows/ci.yml)
-[![crates.io](https://img.shields.io/crates/v/moviebox-tui.svg?logo=rust&style=flat)](https://crates.io/crates/moviebox-tui)
-[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg?style=flat)](#license)
-[![Telegram](https://img.shields.io/badge/Telegram-Channel-2CA5E0?style=flat&logo=telegram&logoColor=white)](https://t.me/getfromme)
-[![Support](https://img.shields.io/badge/Support-Crypto-F7931A?style=flat&logo=bitcoin&logoColor=white)](#optional-support)
-</div>
-
-[moviebox-tui-walkthrough.webm](https://github.com/user-attachments/assets/7554a7e5-6ff5-49ec-9d87-f821ea99950e)
+Run it again any time to update, then start the app with `moviebox-tui-torrent`.
+It installs to `~/.local/bin`. Use `--uninstall` to remove it.
 
 ## Features
 
-- **Streaming:** Movies, TV series, anime, Asian dramas, and community Stremio addons across multiple native providers.
-- **Live TV:** M3U playlist import with channel categories, EPG support, and search.
-- **Resolution Picker:** Direct stream quality selection (`4K`, `1080p`, `720p`, `480p`, `Auto`) before playback.
-- **Hardware Players:** Direct launch in `mpv`, `VLC`, or `IINA` with custom auth header and cookie forwarding.
-- **Batch Downloader:** Multi-segment concurrent downloader with HTTP range pause and resume for episodes and full seasons.
-- **Subtitle Picker:** Multi-language subtitle tracks extracted and selectable via an interactive picker before playback or download.
-- **Terminal UI:** Vim navigation, mouse interaction, slash command palette (`/help`, `/settings`), and 9 built-in themes.
-- **Cover Art:** Native Kitty, Sixel, and iTerm2 poster rendering with automatic text fallback.
-- **Resume & Library:** Home deck with continue-watching timestamps, watch history, and favorites stored strictly on local disk. Zero telemetry.
+- Browse and search movies and series from the terminal
+- Stremio addon support: streams that play in Stremio can play here
+- Built-in torrent engine: play torrent and magnet streams directly
+- Nuvio plugin repositories (needs Node.js 18+)
+- Plays through your external player (mpv, VLC)
 
-## Prerequisites
+Details: [docs/addons-mode.md](docs/addons-mode.md).
 
-- **Media Player:** `mpv`, `VLC`, or `IINA` (macOS) / any external video player (Android).
-- **Posters:** Terminal with Sixel, Kitty, or iTerm2 support (Ghostty, Kitty, WezTerm, iTerm2, foot, Windows Terminal v1.22+).
-- **DASH Downloads:** `yt-dlp` and `ffmpeg` (required only for MovieBox DASH downloads).
+## Requirements
 
-## Installation
+- Linux x86_64 (Ubuntu 22.04+ / Linux Mint 21+)
+- mpv or VLC
+- A terminal; kitty is recommended
 
-### macOS & Linux
-
-If you have [Homebrew](https://brew.sh/) on macOS:
-```bash
-brew tap mesamirh/moviebox-tui https://github.com/mesamirh/MovieBox-Tui
-brew install moviebox-tui
-```
-
-> **Note:** If Homebrew prompts for tap verification on initial install, run `brew trust mesamirh/moviebox-tui`.
-
-Direct install via Terminal (macOS & Linux, no package manager needed):
-```bash
-curl -fsSL https://raw.githubusercontent.com/mesamirh/MovieBox-Tui/main/install.sh | bash
-```
-
-### Windows
-
-If you have [Scoop](https://scoop.sh/) (recommended):
-```powershell
-scoop bucket add moviebox https://github.com/mesamirh/MovieBox-Tui
-scoop install moviebox-tui
-```
-
-Direct install via PowerShell (no package manager needed):
-```powershell
-irm https://raw.githubusercontent.com/mesamirh/MovieBox-Tui/main/install.ps1 | iex
-```
-
-> **SmartScreen prompt:** If Windows displays *"Windows protected your PC"*, click **More info** → **Run anyway**.
-
-### Android (Termux)
-```bash
-pkg update && pkg install -y curl tar termux-tools termux-am
-curl -fsSL https://raw.githubusercontent.com/mesamirh/MovieBox-Tui/main/install.sh | bash
-termux-setup-storage
-```
-
-<details>
-<summary><b>Cargo & Source Build</b></summary>
+## Build from source
 
 ```bash
-cargo install moviebox-tui --locked
+sudo apt install build-essential pkg-config libssl-dev
+git clone https://github.com/MrGodFavourite/MovieBox-Linux
+cd MovieBox-Linux
+cargo build --release
+./target/release/moviebox-tui-torrent
 ```
 
-From source:
-```bash
-git clone https://github.com/mesamirh/MovieBox-Tui.git
-cd MovieBox-Tui
-cargo build --release --locked
-```
+## Releasing
 
-</details>
-
-<details>
-<summary><b>Verify Release Integrity</b></summary>
+Push a tag; GitHub Actions builds the binary and attaches it plus `SHA256SUMS` to a release:
 
 ```bash
-sha256sum -c SHA256SUMS --ignore-missing
-gh attestation verify <archive-file> -R mesamirh/MovieBox-Tui
+git tag v0.1.30-torrent.1 && git push --tags
 ```
 
-</details>
+## Relationship to upstream
 
-<details>
-<summary><b>Uninstall</b></summary>
+This repo is a fork: the full upstream history point is tagged `upstream-v0.1.30`, and the changes on top are ordinary commits. See `git diff upstream-v0.1.30` for exactly what differs, and `scripts/sync-upstream.sh` to pull in new upstream releases. The upstream README is kept as [UPSTREAM_README.md](UPSTREAM_README.md).
 
-Re-run install command (`curl ... | bash` or `irm ... | iex`) and select `2) Uninstall`.
+## Credits & license
 
-Or via package manager:
-```bash
-brew uninstall moviebox-tui     # Homebrew
-scoop uninstall moviebox-tui    # Scoop
-cargo uninstall moviebox-tui    # Cargo
-```
+Based on [mesamirh/MovieBox-Tui](https://github.com/mesamirh/MovieBox-Tui) by mesamirh. Unofficial and modified; built with the help of AI. Bug reports for this version go to this repo's Issues.
 
-</details>
-
-## Quick Start
-
-```bash
-moviebox-tui
-```
-
-- Type to search, press `Enter` to play.
-- Press `?` for shortcuts, or type `/settings` for preferences.
-
-## Documentation
-
-Full documentation at [**mesamirh.github.io/MovieBox-Tui**](https://mesamirh.github.io/MovieBox-Tui/) or [`docs/`](docs/):
-
-| Guide | Description |
-| :--- | :--- |
-| [Keyboard & Controls](docs/controls.md) | Keybindings, vim navigation, and shortcuts |
-| [Configuration](docs/config.md) | Settings, themes, and environment variables |
-| [Content Providers](docs/providers.md) | Native scrapers (MovieBox, 4KHDHub, Dramachi, BDIX) |
-| [Stremio Addons](docs/addons-mode.md) | Community addon configuration and streaming |
-| [Hardware Players](docs/players.md) | Player detection, launch options, and flags |
-| [Live TV & IPTV](docs/tv-mode.md) | M3U playlist import and channel streaming |
-| [Batch Downloads](docs/downloads.md) | HTTP range engine, pause, and resume |
-
-## Contributing
-
-Review [CONTRIBUTING.md](CONTRIBUTING.md) before submitting pull requests. Report bugs via [GitHub Issues](https://github.com/mesamirh/MovieBox-Tui/issues).
-
-<details>
-<summary><b>Support</b></summary>
-<div id="optional-support" tabindex="-1"></div>
-
-| Asset | Address |
-| :--- | :--- |
-| **USDT (TRC20)** | `TL4yW73qmbKZpBWwbEFgjBpwVkPDFTkJgV` |
-| **Bitcoin (BTC)** | `3MEAtqtRWrQBhnaMi3Zuf5nt2efNUS2LUQ` |
-| **Ethereum (EVM)** | `0x7ea20d5fa29d87f33195f5a3b211ff94038d794c` |
-| **Solana (SOL)** | `6ctm5WFv73MNywoCKAz3xK72yizSspHa72rFNygooU6` |
-
-</details>
-
-## Privacy
-
-Zero telemetry, analytics, or user tracking. History, favorites, and config remain local.
-
-## License
-
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
-
-## Disclaimer
-
-MovieBox-TUI does not host or store media. It plays publicly available streams. Users must comply with local laws.
+MIT licensed, see [LICENSE](LICENSE) (upstream is dual MIT/Apache-2.0; `LICENSE-APACHE` is kept). Original code © mesamirh; modifications © MrGodFavourite.
