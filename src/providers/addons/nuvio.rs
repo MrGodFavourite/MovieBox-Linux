@@ -207,7 +207,11 @@ pub async fn fetch_single_scraper(raw_url: &str) -> Result<InstalledAddon, Strin
         .collect::<Vec<_>>()
         .join(" ");
     let scraper = NuvioScraper {
-        name: if title.is_empty() { filename.clone() } else { title },
+        name: if title.is_empty() {
+            filename.clone()
+        } else {
+            title
+        },
         description: Some("Standalone Nuvio scraper".to_string()),
         version: Some("1.0.0".to_string()),
         filename: url.clone(),
@@ -457,9 +461,7 @@ async fn ensure_modules(dir: &Path) -> Result<(), String> {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| {
-            if cfg!(windows) { "npm.cmd" } else { "npm" }.to_string()
-        });
+        .unwrap_or_else(|| if cfg!(windows) { "npm.cmd" } else { "npm" }.to_string());
     let mut cmd = tokio::process::Command::new(npm);
     cmd.arg("install")
         .arg("--prefix")
@@ -484,8 +486,17 @@ async fn ensure_modules(dir: &Path) -> Result<(), String> {
         })?;
     if !output.status.success() || !present(dir) {
         let err = String::from_utf8_lossy(&output.stderr);
-        let tail: String = err.chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect();
-        return Err(format!("Installing Nuvio scraper dependencies failed: {tail}"));
+        let tail: String = err
+            .chars()
+            .rev()
+            .take(300)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        return Err(format!(
+            "Installing Nuvio scraper dependencies failed: {tail}"
+        ));
     }
     Ok(())
 }
@@ -544,7 +555,10 @@ async fn run_node(
             .chars()
             .take(160)
             .collect();
-        return Err(format!("The scraper printed nothing ({}): {tail}", output.status));
+        return Err(format!(
+            "The scraper printed nothing ({}): {tail}",
+            output.status
+        ));
     }
     Ok(stdout)
 }
@@ -566,8 +580,8 @@ fn parse_runner_output(stdout: &str) -> Result<Vec<RawStream>, String> {
         .rev()
         .find(|l| !l.trim().is_empty())
         .ok_or("The scraper printed nothing")?;
-    let value: serde_json::Value = serde_json::from_str(line.trim())
-        .map_err(|e| format!("Unreadable scraper output: {e}"))?;
+    let value: serde_json::Value =
+        serde_json::from_str(line.trim()).map_err(|e| format!("Unreadable scraper output: {e}"))?;
     if let Some(err) = value.get("error").and_then(|e| e.as_str()) {
         return Err(err.to_string());
     }
@@ -672,7 +686,10 @@ pub async fn fetch_streams(
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| format!("Cannot create the Nuvio cache folder: {e}"))?;
-    log::info!("nuvio: running {} for {imdb_id} s{season} e{episode}", addon.name);
+    log::info!(
+        "nuvio: running {} for {imdb_id} s{season} e{episode}",
+        addon.name
+    );
     let runner = ensure_runner(&dir).await?;
     let script = ensure_script(&dir, &script_url(&filename, repo_base)).await?;
     let tmdb_id = resolve_tmdb_id(imdb_id, media_type).await;
@@ -772,7 +789,9 @@ mod tests {
             normalize_nuvio_url("https://github.com/user/repo/blob/main/providers/vidrock.js"),
             "https://raw.githubusercontent.com/user/repo/main/providers/vidrock.js"
         );
-        assert!(is_direct_script_url("https://example.test/providers/vidrock.js"));
+        assert!(is_direct_script_url(
+            "https://example.test/providers/vidrock.js"
+        ));
         assert!(!is_direct_script_url("https://example.test/manifest.json"));
     }
 
@@ -800,10 +819,20 @@ mod tests {
         merge_repo(&mut addons, base, &scrapers);
         assert_eq!(addons.len(), 4);
         let url = installed_from_scraper(base, &scrapers[0]).manifest_url;
-        addons.iter_mut().find(|a| a.manifest_url == url).unwrap().enabled = true;
+        addons
+            .iter_mut()
+            .find(|a| a.manifest_url == url)
+            .unwrap()
+            .enabled = true;
         merge_repo(&mut addons, base, &scrapers);
         assert_eq!(addons.len(), 4);
-        assert!(addons.iter().find(|a| a.manifest_url == url).unwrap().enabled);
+        assert!(
+            addons
+                .iter()
+                .find(|a| a.manifest_url == url)
+                .unwrap()
+                .enabled
+        );
     }
 
     #[test]
@@ -838,7 +867,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_scraper_runs_end_to_end_when_node_is_installed() {
-        if std::process::Command::new("node").arg("-v").output().is_err() {
+        if std::process::Command::new("node")
+            .arg("-v")
+            .output()
+            .is_err()
+        {
             return;
         }
         let dir = std::env::temp_dir().join(format!("moviebox_nuvio_test_{}", std::process::id()));
@@ -852,7 +885,9 @@ mod tests {
              title: id + ' ' + type + ' ' + s + ' ' + e, url: 'https://a.test/v.mp4', quality: '720p' }] };",
         )
         .unwrap();
-        let out = run_node(&runner, &script, "603", "tv", "1", "2").await.unwrap();
+        let out = run_node(&runner, &script, "603", "tv", "1", "2")
+            .await
+            .unwrap();
         let streams = parse_runner_output(&out).unwrap();
         assert_eq!(streams.len(), 1);
         assert_eq!(streams[0].title, "603 tv 1 2");

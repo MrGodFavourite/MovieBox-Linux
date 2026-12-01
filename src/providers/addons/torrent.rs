@@ -83,7 +83,16 @@ pub fn parse_seeders(text: &str) -> Option<u32> {
 /// release, so they are ranked below everything else.
 pub fn is_low_quality_source(name: &str) -> bool {
     const MARKERS: &[&str] = &[
-        "cam", "hdcam", "camrip", "hdts", "telesync", "tc", "hdtc", "telecine", "scr", "screener",
+        "cam",
+        "hdcam",
+        "camrip",
+        "hdts",
+        "telesync",
+        "tc",
+        "hdtc",
+        "telecine",
+        "scr",
+        "screener",
         "workprint",
     ];
     name.to_ascii_lowercase()
@@ -140,7 +149,11 @@ pub fn guess_file_id(
         _ => Vec::new(),
     };
 
-    let pool = if matching.is_empty() { &media } else { &matching };
+    let pool = if matching.is_empty() {
+        &media
+    } else {
+        &matching
+    };
     let mut best: Option<&TorrentFile> = None;
     for f in pool.iter().copied() {
         if best.is_none_or(|b| f.length > b.length) {
@@ -284,7 +297,9 @@ pub fn parse_gateway_url(raw: &str) -> Option<GatewayLink> {
     let parsed = url::Url::parse(raw).ok()?;
     let is_local_engine = parsed.scheme() == "http"
         && parsed.host_str() == Some("127.0.0.1")
-        && parsed.port().is_some_and(crate::config::is_local_torrent_port);
+        && parsed
+            .port()
+            .is_some_and(crate::config::is_local_torrent_port);
     if !is_local_engine || parsed.path() != "/stream" {
         return None;
     }
@@ -384,7 +399,10 @@ mod tests {
 
     #[test]
     fn parses_seeder_counts() {
-        assert_eq!(parse_seeders("Movie.2024.1080p\n👤 128 💾 2.1 GB ⚙️ YTS"), Some(128));
+        assert_eq!(
+            parse_seeders("Movie.2024.1080p\n👤 128 💾 2.1 GB ⚙️ YTS"),
+            Some(128)
+        );
         assert_eq!(parse_seeders("👥 42 | 1.8 GB"), Some(42));
         assert_eq!(parse_seeders("🌱 19"), Some(19));
         assert_eq!(parse_seeders("👤 0 💾 1 GB"), Some(0));
@@ -401,7 +419,9 @@ mod tests {
         assert!(is_low_quality_source("Movie.2024.CAM.mkv"));
         assert!(!is_low_quality_source("Movie.2024.1080p.BluRay.x265.mkv"));
         // plain words that merely contain the letters must not match
-        assert!(!is_low_quality_source("Cameron.Documentary.2024.1080p.WEB-DL"));
+        assert!(!is_low_quality_source(
+            "Cameron.Documentary.2024.1080p.WEB-DL"
+        ));
         // `.ts` is a container extension, not a telesync
         assert!(!is_low_quality_source("Show.S01E01.1080p.ts"));
     }

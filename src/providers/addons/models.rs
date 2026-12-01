@@ -429,11 +429,7 @@ pub struct StreamBehaviorHints {
     pub headers: Option<HashMap<String, String>>,
     #[serde(rename = "proxyHeaders", default)]
     pub proxy_headers: Option<serde_json::Value>,
-    #[serde(
-        rename = "videoSize",
-        default,
-        deserialize_with = "de_opt_u64_lenient"
-    )]
+    #[serde(rename = "videoSize", default, deserialize_with = "de_opt_u64_lenient")]
     pub video_size: Option<u64>,
     pub filename: Option<String>,
 }

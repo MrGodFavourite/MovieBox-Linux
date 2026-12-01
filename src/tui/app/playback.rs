@@ -68,7 +68,10 @@ pub(crate) fn torrent_notice_text(status: &crate::torrent_engine::Status) -> Str
                     human_bytes(status.downloaded_bytes)
                 )
             };
-            format!("{peers} - {}/s\n{detail}", human_bytes(status.download_bytes_per_sec))
+            format!(
+                "{peers} - {}/s\n{detail}",
+                human_bytes(status.download_bytes_per_sec)
+            )
         }
     }
 }
@@ -762,7 +765,8 @@ impl App {
                                 {
                                     let tail: Vec<&str> =
                                         error_output.trim().lines().rev().take(8).collect();
-                                    let tail = tail.into_iter().rev().collect::<Vec<_>>().join(" | ");
+                                    let tail =
+                                        tail.into_iter().rev().collect::<Vec<_>>().join(" | ");
                                     let tail: String = tail.chars().take(700).collect();
                                     let header_names: Vec<&str> =
                                         fallback_headers.iter().map(|(k, _)| k.as_str()).collect();
@@ -992,7 +996,9 @@ impl App {
                                         log::error!("torrent prepare failed: {error}");
                                         sender.send(Action::PlayerExited).ok();
                                         sender
-                                            .send(Action::SetStatus(format!("Error: Torrent: {error}")))
+                                            .send(Action::SetStatus(format!(
+                                                "Error: Torrent: {error}"
+                                            )))
                                             .ok();
                                     }
                                     Err(_) => {

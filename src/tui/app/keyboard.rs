@@ -1265,7 +1265,8 @@ impl App {
                             if !self.state.subtitle_popup
                                 && !self.state.player_picker_popup
                                 && !self.state.is_download_subtitle_popup
-                                && let Some(idx) = c.to_digit(10).map(|d| (d as usize).saturating_sub(1))
+                                && let Some(idx) =
+                                    c.to_digit(10).map(|d| (d as usize).saturating_sub(1))
                                 && let Some(tab) = self.state.addon_filter_tabs().get(idx)
                             {
                                 self.state.set_addon_filter(Some(tab.name.clone()));

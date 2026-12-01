@@ -127,7 +127,9 @@ pub async fn aggregate_streams_progressive(
                 && (a.types.is_empty()
                     || a.types.iter().any(|t| t.eq_ignore_ascii_case(media_type)))
                 && (a.id_prefixes.is_empty()
-                    || a.id_prefixes.iter().any(|p| clean_id.starts_with(p.as_str())))
+                    || a.id_prefixes
+                        .iter()
+                        .any(|p| clean_id.starts_with(p.as_str())))
         })
         .collect();
 
@@ -553,15 +555,54 @@ mod tests {
             )
         };
         let input = vec![
-            (release("dead.2160p.mkv", "2160p", 9, &torrent("a")), Some(0)),
-            (release("weak.2160p.mkv", "2160p", 8, &torrent("b")), Some(3)),
-            (release("direct.720p.mp4", "720p", 3, "https://cdn.example.com/d720.mp4"), None),
+            (
+                release("dead.2160p.mkv", "2160p", 9, &torrent("a")),
+                Some(0),
+            ),
+            (
+                release("weak.2160p.mkv", "2160p", 8, &torrent("b")),
+                Some(3),
+            ),
+            (
+                release(
+                    "direct.720p.mp4",
+                    "720p",
+                    3,
+                    "https://cdn.example.com/d720.mp4",
+                ),
+                None,
+            ),
             (release("ok.1080p.mkv", "1080p", 2, &torrent("c")), Some(12)),
-            (release("healthy.1080p.mkv", "1080p", 4, &torrent("d")), Some(400)),
-            (release("direct.1080p.mp4", "1080p", 3, "https://cdn.example.com/d1080.mp4"), None),
-            (release("direct.2160p.mp4", "2160p", 3, "https://cdn.example.com/d2160.mp4"), None),
-            (release("movie.2160p.hdcam.mkv", "2160p", 4, &torrent("e")), Some(900)),
-            (release("unknown.1080p.mkv", "1080p", 4, &torrent("f")), None),
+            (
+                release("healthy.1080p.mkv", "1080p", 4, &torrent("d")),
+                Some(400),
+            ),
+            (
+                release(
+                    "direct.1080p.mp4",
+                    "1080p",
+                    3,
+                    "https://cdn.example.com/d1080.mp4",
+                ),
+                None,
+            ),
+            (
+                release(
+                    "direct.2160p.mp4",
+                    "2160p",
+                    3,
+                    "https://cdn.example.com/d2160.mp4",
+                ),
+                None,
+            ),
+            (
+                release("movie.2160p.hdcam.mkv", "2160p", 4, &torrent("e")),
+                Some(900),
+            ),
+            (
+                release("unknown.1080p.mkv", "1080p", 4, &torrent("f")),
+                None,
+            ),
         ];
         let reversed: Vec<_> = input.iter().cloned().rev().collect();
         let expected = [
@@ -583,7 +624,6 @@ mod tests {
             assert_eq!(order, expected);
         }
     }
-
 
     #[test]
     fn quality_first_https_then_good_then_bad_torrents_per_bracket() {
@@ -614,13 +654,42 @@ mod tests {
         };
         let list = vec![
             (release("bad.4k.mkv", Some("4K"), &torrent("1")), Some(0)),
-            (release("http.4k.mp4", Some("2160p"), "http://cdn.example.com/4k.mp4"), None),
-            (release("good.4k.mkv", Some("2160p"), &torrent("2")), Some(80)),
-            (release("https.4k.mp4", Some("4K"), "https://cdn.example.com/4k.mp4"), None),
-            (release("bad.1080p.mkv", Some("1080p"), &torrent("3")), Some(2)),
-            (release("good.1080p.mkv", Some("1080P"), &torrent("4")), Some(120)),
-            (release("https.1080p.mp4", Some("1080p"), "https://cdn.example.com/1080p.mp4"), None),
-            (release("unknown.mp4", None, "https://cdn.example.com/unknown.mp4"), None),
+            (
+                release(
+                    "http.4k.mp4",
+                    Some("2160p"),
+                    "http://cdn.example.com/4k.mp4",
+                ),
+                None,
+            ),
+            (
+                release("good.4k.mkv", Some("2160p"), &torrent("2")),
+                Some(80),
+            ),
+            (
+                release("https.4k.mp4", Some("4K"), "https://cdn.example.com/4k.mp4"),
+                None,
+            ),
+            (
+                release("bad.1080p.mkv", Some("1080p"), &torrent("3")),
+                Some(2),
+            ),
+            (
+                release("good.1080p.mkv", Some("1080P"), &torrent("4")),
+                Some(120),
+            ),
+            (
+                release(
+                    "https.1080p.mp4",
+                    Some("1080p"),
+                    "https://cdn.example.com/1080p.mp4",
+                ),
+                None,
+            ),
+            (
+                release("unknown.mp4", None, "https://cdn.example.com/unknown.mp4"),
+                None,
+            ),
         ];
         let order: Vec<String> = rank_releases(list)
             .into_iter()
@@ -657,7 +726,10 @@ mod tests {
             "Torrentio"
         );
         assert_eq!(extract_addon_name_from_label("PenguPlay"), "PenguPlay");
-        assert!(mirror_matches_addon("Torrentio · Torrent · 12 seeds", "Torrentio"));
+        assert!(mirror_matches_addon(
+            "Torrentio · Torrent · 12 seeds",
+            "Torrentio"
+        ));
         assert!(mirror_matches_addon("PenguPlay", "PenguPlay"));
         assert!(!mirror_matches_addon("TorrentioPlus · 1080p", "Torrentio"));
         assert!(!mirror_matches_addon("Flix-Streams", ""));

@@ -1,6 +1,5 @@
 use super::models::{
-    AddonManifest, AddonResource, CatalogDefinition, CatalogExtra, MetaDetail, MetaItem,
-    StreamItem,
+    AddonManifest, AddonResource, CatalogDefinition, CatalogExtra, MetaDetail, MetaItem, StreamItem,
 };
 use reqwest::Client;
 use std::time::Duration;

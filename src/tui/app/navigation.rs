@@ -346,7 +346,11 @@ impl App {
 
     pub(super) fn get_selected_release(&self) -> Option<Release> {
         let idx = self.state.resource_list_state.selected()?;
-        let mut rel = self.state.visible_resources().get(idx).map(|r| (*r).clone())?;
+        let mut rel = self
+            .state
+            .visible_resources()
+            .get(idx)
+            .map(|r| (*r).clone())?;
         if let Some(addon_name) = self.state.addon_stream_filter.as_deref()
             && rel.mirrors.len() > 1
             && let Some(pos) = rel

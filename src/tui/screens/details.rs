@@ -327,7 +327,6 @@ fn compute_synopsis_area(
     Rect::new(meta_area.x, abs_y, meta_area.width, height)
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddonFilterPill {
     pub filter: Option<String>,
@@ -370,7 +369,9 @@ pub fn layout_addon_filter_pills(
     let active_style = if modal_active {
         theme.muted
     } else if state.basic_terminal {
-        theme.accent.add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        theme
+            .accent
+            .add_modifier(Modifier::BOLD | Modifier::REVERSED)
     } else {
         Style::default()
             .fg(theme.base)
@@ -474,7 +475,14 @@ pub fn layout_addon_filter_pills(
     if start > 0 {
         let arrow = if state.basic_terminal { "< " } else { "‹ " };
         let arrow_w = crate::tui::text::width(arrow) as u16;
-        spans.push(Span::styled(arrow, if modal_active { theme.muted } else { theme.text_dim }));
+        spans.push(Span::styled(
+            arrow,
+            if modal_active {
+                theme.muted
+            } else {
+                theme.text_dim
+            },
+        ));
         cursor_x = cursor_x.saturating_add(arrow_w);
     }
 
@@ -486,8 +494,7 @@ pub fn layout_addon_filter_pills(
         if needed > bar_end_x {
             if idx == start {
                 let avail = bar_end_x.saturating_sub(cursor_x) as usize;
-                let truncated =
-                    crate::tui::text::truncate_width(&pill.label, avail).into_owned();
+                let truncated = crate::tui::text::truncate_width(&pill.label, avail).into_owned();
                 let tw = crate::tui::text::width(&truncated) as u16;
                 if tw > 0 {
                     hit_rects.push(AddonFilterPill {
@@ -516,7 +523,14 @@ pub fn layout_addon_filter_pills(
     if truncated_right && cursor_x < bar_end_x {
         let arrow = if state.basic_terminal { " >" } else { " ›" };
         if cursor_x.saturating_add(2) <= bar_end_x {
-            spans.push(Span::styled(arrow, if modal_active { theme.muted } else { theme.text_dim }));
+            spans.push(Span::styled(
+                arrow,
+                if modal_active {
+                    theme.muted
+                } else {
+                    theme.text_dim
+                },
+            ));
         }
     }
 
@@ -1123,8 +1137,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         } else {
             streams_count
         };
-        let capped = (min_rows as u16 + overhead)
-            .min(bottom_area.height.saturating_sub(selector_height));
+        let capped =
+            (min_rows as u16 + overhead).min(bottom_area.height.saturating_sub(selector_height));
         Constraint::Length(capped)
     } else {
         Constraint::Min(3)
@@ -1756,7 +1770,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 .row_highlight_style(streams_highlight_style)
                 .highlight_symbol(streams_highlight_symbol);
 
-            frame.render_stateful_widget(streams_table, streams_area, &mut state.resource_list_state);
+            frame.render_stateful_widget(
+                streams_table,
+                streams_area,
+                &mut state.resource_list_state,
+            );
         }
 
         render_scroll_indicator(

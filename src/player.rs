@@ -1638,9 +1638,7 @@ pub fn request_playback_cancel() -> CancelRequest {
             .armed_at
             .is_some_and(|at| at.elapsed() <= CANCEL_CONFIRM_WINDOW);
         if entry.started.elapsed() <= CANCEL_GRACE || confirmed {
-            entry
-                .flag
-                .store(true, std::sync::atomic::Ordering::SeqCst);
+            entry.flag.store(true, std::sync::atomic::Ordering::SeqCst);
             CancelRequest::Cancelled
         } else {
             entry.armed_at = Some(std::time::Instant::now());

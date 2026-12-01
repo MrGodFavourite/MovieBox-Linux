@@ -6,7 +6,9 @@
 //! are still downloading. It answers `/stream?link=<magnet>&index=N` URLs on
 //! loopback only, so every player and download path works unchanged.
 
-use crate::providers::addons::torrent::{TorrentFile, guess_file_id_with_hint, magnet_display_name};
+use crate::providers::addons::torrent::{
+    TorrentFile, guess_file_id_with_hint, magnet_display_name,
+};
 use librqbit::{
     AddTorrent, AddTorrentOptions, ListenerMode, ListenerOptions, ManagedTorrent, Session,
     SessionOptions,
@@ -396,7 +398,10 @@ impl Engine {
         };
         for old_cell in evicted {
             if let Some(old_entry) = old_cell.get() {
-                let _ = self.session.delete(old_entry.handle.id().into(), true).await;
+                let _ = self
+                    .session
+                    .delete(old_entry.handle.id().into(), true)
+                    .await;
             }
         }
         let entry = cell
@@ -463,7 +468,10 @@ impl Engine {
         })
         .await
         .map_err(|_| "Timed out finding peers for this torrent".to_string())??;
-        log::info!("torrent engine: torrent ready after {:?}", started.elapsed());
+        log::info!(
+            "torrent engine: torrent ready after {:?}",
+            started.elapsed()
+        );
         Ok(handle)
     }
 }
@@ -486,7 +494,10 @@ fn files_of(handle: &Arc<ManagedTorrent>) -> Result<Vec<TorrentFile>, String> {
 
 fn info_hash_from_magnet(magnet: &str) -> Option<String> {
     let rest = magnet.split("xt=urn:btih:").nth(1)?;
-    let raw: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+    let raw: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
     crate::providers::addons::torrent::btih_to_hex(&raw)
 }
 
@@ -620,15 +631,21 @@ async fn handle_conn(mut sock: TcpStream, engine: Arc<Engine>) -> Result<(), Str
         return Ok(());
     }
     if !host_ok {
-        write_status(&mut sock, 403, "Forbidden").await.map_err(io)?;
+        write_status(&mut sock, 403, "Forbidden")
+            .await
+            .map_err(io)?;
         return Ok(());
     }
     let Ok(parsed) = url::Url::parse(&format!("http://localhost{target}")) else {
-        write_status(&mut sock, 400, "Bad Request").await.map_err(io)?;
+        write_status(&mut sock, 400, "Bad Request")
+            .await
+            .map_err(io)?;
         return Ok(());
     };
     if parsed.path() != "/stream" {
-        write_status(&mut sock, 404, "Not Found").await.map_err(io)?;
+        write_status(&mut sock, 404, "Not Found")
+            .await
+            .map_err(io)?;
         return Ok(());
     }
     let mut magnet = None;
@@ -662,9 +679,11 @@ async fn handle_conn(mut sock: TcpStream, engine: Arc<Engine>) -> Result<(), Str
     let files = files_of(&handle)?;
     let file_idx = match index {
         Some(i) => i,
-        None => guess_file_id_with_hint(&files, magnet_display_name(&magnet).as_deref(), None, None)
-            .map(|id| id - 1)
-            .ok_or("No video file in torrent")?,
+        None => {
+            guess_file_id_with_hint(&files, magnet_display_name(&magnet).as_deref(), None, None)
+                .map(|id| id - 1)
+                .ok_or("No video file in torrent")?
+        }
     };
     let Some(file) = files.get(file_idx) else {
         write_status(&mut sock, 404, "No such file in torrent")

@@ -191,10 +191,7 @@ impl Provider for AddonClient {
 }
 
 fn video_key(v: &models::MetaVideo) -> (usize, usize) {
-    (
-        v.season.unwrap_or(1),
-        v.episode.or(v.number).unwrap_or(1),
-    )
+    (v.season.unwrap_or(1), v.episode.or(v.number).unwrap_or(1))
 }
 
 /// Adds episodes from `others` that `base` does not have, and fills blank

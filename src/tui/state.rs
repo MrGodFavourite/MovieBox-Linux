@@ -705,9 +705,7 @@ impl AppState {
         let removable = self
             .notifications
             .iter()
-            .position(|n| {
-                !n.sticky && n.kind != crate::tui::overlay::NotificationKind::Error
-            })
+            .position(|n| !n.sticky && n.kind != crate::tui::overlay::NotificationKind::Error)
             .or_else(|| self.notifications.iter().position(|n| !n.sticky))
             .unwrap_or(0);
         self.notifications.remove(removable);
@@ -938,7 +936,9 @@ impl AppState {
         if !self.addon_stream_statuses.is_empty() {
             return self.addon_stream_statuses.clone();
         }
-        if self.current_subject_provider() != ProviderKind::Addons || self.selected_resources.is_empty() {
+        if self.current_subject_provider() != ProviderKind::Addons
+            || self.selected_resources.is_empty()
+        {
             return Vec::new();
         }
         let mut names: Vec<String> = Vec::new();

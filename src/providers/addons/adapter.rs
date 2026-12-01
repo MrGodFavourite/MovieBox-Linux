@@ -475,7 +475,10 @@ pub fn is_valid_info_hash(hash: &str) -> bool {
 pub fn build_magnet_uri(info_hash: &str, display_name: Option<&str>, sources: &[String]) -> String {
     use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
-    let mut uri = format!("magnet:?xt=urn:btih:{}", info_hash.trim().to_ascii_lowercase());
+    let mut uri = format!(
+        "magnet:?xt=urn:btih:{}",
+        info_hash.trim().to_ascii_lowercase()
+    );
     if let Some(name) = display_name.map(str::trim).filter(|n| !n.is_empty()) {
         uri.push_str("&dn=");
         uri.push_str(&utf8_percent_encode(name, NON_ALPHANUMERIC).to_string());
@@ -535,26 +538,30 @@ pub fn stream_item_to_release(
     let torrent_url;
     let url: &str = if let Some(u) = http_url {
         u
-    } else if let Some(raw_magnet) = stream
+    } else if let Some(raw_magnet) = stream.url.as_deref().map(str::trim).filter(|u| {
+        u.get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case("magnet:"))
+    }) && let Some(magnet) = super::torrent::normalize_magnet(
+        raw_magnet,
+        stream
+            .behavior_hints
+            .as_ref()
+            .and_then(|h| h.filename.as_deref()),
+        stream.title.as_deref().and_then(|t| t.lines().next()),
+        &stream.sources,
+    ) {
+        torrent_url = torrent_gateway_url(
+            &crate::config::torrent_engine_base(),
+            &magnet,
+            stream.file_idx,
+        )?;
+        is_torrent = true;
+        &torrent_url
+    } else if stream
         .url
         .as_deref()
         .map(str::trim)
-        .filter(|u| u.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("magnet:")))
-        && let Some(magnet) = super::torrent::normalize_magnet(
-            raw_magnet,
-            stream
-                .behavior_hints
-                .as_ref()
-                .and_then(|h| h.filename.as_deref()),
-            stream.title.as_deref().and_then(|t| t.lines().next()),
-            &stream.sources,
-        )
-    {
-        torrent_url =
-            torrent_gateway_url(&crate::config::torrent_engine_base(), &magnet, stream.file_idx)?;
-        is_torrent = true;
-        &torrent_url
-    } else if stream.url.as_deref().map(str::trim).is_none_or(str::is_empty)
+        .is_none_or(str::is_empty)
         && let Some(hash) = stream
             .info_hash
             .as_deref()
@@ -566,8 +573,11 @@ pub fn stream_item_to_release(
             .and_then(|h| h.filename.as_deref())
             .or(stream.title.as_deref().and_then(|t| t.lines().next()));
         let magnet = build_magnet_uri(&hash, name, &stream.sources);
-        torrent_url =
-            torrent_gateway_url(&crate::config::torrent_engine_base(), &magnet, stream.file_idx)?;
+        torrent_url = torrent_gateway_url(
+            &crate::config::torrent_engine_base(),
+            &magnet,
+            stream.file_idx,
+        )?;
         is_torrent = true;
         &torrent_url
     } else {
@@ -700,9 +710,11 @@ pub fn stream_item_to_release(
         ];
         for (k, v) in req {
             let lk = k.to_ascii_lowercase();
-            let Some(val) = v.as_str().map(str::to_string).or_else(|| {
-                (v.is_number() || v.is_boolean()).then(|| v.to_string())
-            }) else {
+            let Some(val) = v
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| (v.is_number() || v.is_boolean()).then(|| v.to_string()))
+            else {
                 continue;
             };
             if BLOCKED_HEADERS.contains(&lk.as_str()) || val.contains(['\r', '\n']) {
@@ -764,7 +776,10 @@ mod tests {
         };
         let rel = stream_item_to_release("Torrentio", &stream, 0, 0).expect("torrent release");
         let url = &rel.mirrors[0].resolver_url;
-        let prefix = format!("{}/stream?link=magnet", crate::config::torrent_engine_base());
+        let prefix = format!(
+            "{}/stream?link=magnet",
+            crate::config::torrent_engine_base()
+        );
         assert!(url.starts_with(&prefix));
         assert!(url.contains("%3A0123456789abcdef0123456789abcdef01234567"));
         assert!(url.contains("tracker"));
