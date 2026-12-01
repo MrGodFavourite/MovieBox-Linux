@@ -10,6 +10,11 @@ use std::path::{Path, PathBuf};
 const CACHE_EXPIRY_SECS: u64 = 24 * 60 * 60;
 const STREAM_CACHE_EXPIRY_SECS: u64 = 2 * 60 * 60;
 const HOMEPAGE_CACHE_EXPIRY_SECS: u64 = 60 * 60;
+/// Details, search results and catalogs stay cached for 24 hours. Press `r`
+/// on the screen to bypass the cache and fetch fresh data.
+fn details_expiry_secs(_provider: ProviderKind) -> u64 {
+    CACHE_EXPIRY_SECS
+}
 pub const CACHE_MAGIC: [u8; 4] = *b"MBC1";
 
 #[derive(Serialize, Deserialize)]
@@ -231,6 +236,8 @@ pub fn get_provider_stream_path(
     let schema = match provider {
         ProviderKind::FourKHdHub => "v4_",
         ProviderKind::MovieBox => "v2_",
+        // Discard addon streams cached before torrent streams were supported.
+        ProviderKind::Addons => "v3_",
         _ => "",
     };
     let hashed_id = md5_hex(subject_id);
@@ -364,10 +371,11 @@ pub fn invalidate_provider_stream_cache(
 
 pub fn get_provider_details_path(provider: ProviderKind, subject_id: &str) -> PathBuf {
     let mut path = get_provider_cache_dir(provider, "details");
-    let schema = if provider == ProviderKind::FourKHdHub {
-        "v2_"
-    } else {
-        ""
+    let schema = match provider {
+        ProviderKind::FourKHdHub => "v2_",
+        // Addon details used to live for 24h; a new schema ignores those stale files.
+        ProviderKind::Addons => "v3_",
+        _ => "",
     };
     let hashed_id = md5_hex(subject_id);
     path.push(format!("details_{schema}{hashed_id}.cache"));
@@ -379,7 +387,7 @@ pub fn get_provider_details_cache_typed(
     subject_id: &str,
 ) -> Option<MediaDetails> {
     let path = get_provider_details_path(provider, subject_id);
-    get_typed_cache(&path, CACHE_EXPIRY_SECS)
+    get_typed_cache(&path, details_expiry_secs(provider))
 }
 
 pub fn set_provider_details_cache_typed(
@@ -388,7 +396,7 @@ pub fn set_provider_details_cache_typed(
     details: &MediaDetails,
 ) {
     let path = get_provider_details_path(provider, subject_id);
-    set_typed_cache(&path, CACHE_EXPIRY_SECS, details);
+    set_typed_cache(&path, details_expiry_secs(provider), details);
 }
 
 pub fn invalidate_provider_details_cache(provider: ProviderKind, subject_id: &str) {
@@ -399,7 +407,11 @@ pub fn invalidate_provider_details_cache(provider: ProviderKind, subject_id: &st
 pub fn get_provider_search_path(provider: ProviderKind, query: &str, page: usize) -> PathBuf {
     let mut path = get_provider_cache_dir(provider, "search");
     let hashed = md5_hex(query);
-    path.push(format!("{hashed}_{page}.cache"));
+    if provider == ProviderKind::Addons {
+        path.push(format!("v3_{hashed}_{page}.cache"));
+    } else {
+        path.push(format!("{hashed}_{page}.cache"));
+    }
     path
 }
 
@@ -409,7 +421,7 @@ pub fn get_provider_search_cache_typed(
     page: usize,
 ) -> Option<Vec<CatalogItem>> {
     let path = get_provider_search_path(provider, query, page);
-    let items: Vec<CatalogItem> = get_typed_cache(&path, CACHE_EXPIRY_SECS)?;
+    let items: Vec<CatalogItem> = get_typed_cache(&path, details_expiry_secs(provider))?;
     (!items.is_empty()).then_some(items)
 }
 
@@ -423,7 +435,7 @@ pub fn set_provider_search_cache_typed(
         return;
     }
     let path = get_provider_search_path(provider, query, page);
-    set_typed_cache(&path, CACHE_EXPIRY_SECS, items);
+    set_typed_cache(&path, details_expiry_secs(provider), items);
 }
 
 pub fn get_homepage_path(tab_id: &str, page: usize) -> PathBuf {

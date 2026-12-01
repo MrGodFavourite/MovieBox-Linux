@@ -154,6 +154,8 @@ impl App {
             self.state.search_preview.as_ref(),
         ));
         self.state.selected_resources.clear();
+        self.state.addon_stream_statuses.clear();
+        self.state.addon_stream_filter = None;
         self.state.is_loading = true;
         self.state.is_fetching_streams = false;
         self.state.stream_error = None;
@@ -197,6 +199,8 @@ impl App {
             self.state.search_preview.as_ref(),
         ));
         self.state.selected_resources.clear();
+        self.state.addon_stream_statuses.clear();
+        self.state.addon_stream_filter = None;
         self.state.is_loading = true;
         self.state.is_fetching_streams = false;
         self.state.stream_error = None;

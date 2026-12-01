@@ -635,7 +635,9 @@ impl App {
                     self.state.poster_protocol = None;
                     return None;
                 }
-                if let Some(cached) = self.state.preview_cache.get(&id).cloned() {
+                if prov != ProviderKind::Addons
+                    && let Some(cached) = self.state.preview_cache.get(&id).cloned()
+                {
                     self.state.preview_loading = false;
                     self.state.search_preview = Some(cached.clone());
                     self.state.poster_image = None;
@@ -1230,6 +1232,8 @@ impl App {
                 self.state.is_fetching_streams = true;
                 self.state.has_streams_settled = false;
                 self.state.selected_resources.clear();
+                self.state.addon_stream_statuses.clear();
+                self.state.addon_stream_filter = None;
                 self.state.stream_error = None;
 
                 if force_refresh {
@@ -1297,34 +1301,99 @@ impl App {
                             return;
                         }
 
-                        let (releases, blocked_addons) =
-                            crate::providers::addons::aggregate_streams(
-                                &client, &addons, &id, season, episode, is_series,
-                            )
-                            .await;
+                        let progress_sender = sender.clone();
+                        let progress_id = id.clone();
+                        let crate::providers::addons::StreamAggregation {
+                            releases,
+                            blocked: blocked_addons,
+                            failed: failed_addons,
+                            statuses,
+                        } = crate::providers::addons::aggregate_streams_progressive(
+                            &client,
+                            &addons,
+                            &id,
+                            season,
+                            episode,
+                            is_series,
+                            move |found, pending, statuses| {
+                                progress_sender
+                                    .send(Action::AddonStreamStatuses(
+                                        context,
+                                        request_id,
+                                        progress_id.clone(),
+                                        season,
+                                        episode,
+                                        statuses,
+                                    ))
+                                    .ok();
+                                if !found.is_empty() {
+                                    progress_sender
+                                        .send(Action::EpisodeStreamsProgress(
+                                            context,
+                                            request_id,
+                                            progress_id.clone(),
+                                            season,
+                                            episode,
+                                            found,
+                                            pending,
+                                        ))
+                                        .ok();
+                                }
+                            },
+                        )
+                        .await;
 
-                        if !blocked_addons.is_empty() {
+                        sender
+                            .send(Action::AddonStreamStatuses(
+                                context,
+                                request_id,
+                                id.clone(),
+                                season,
+                                episode,
+                                statuses,
+                            ))
+                            .ok();
+
+                        let failure_detail = (!failed_addons.is_empty()).then(|| {
+                            failed_addons
+                                .iter()
+                                .map(|(name, reason)| format!("{name} ({reason})"))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        });
+                        if let Some(detail) = &failure_detail {
                             sender
                                 .send(Action::SetStatus(format!(
-                                    "Warning: Blocked {} torrent streams. HTTP only.",
+                                    "Warning: no streams from {detail}. Press 'r' to retry."
+                                )))
+                                .ok();
+                        } else if !blocked_addons.is_empty() {
+                            sender
+                                .send(Action::SetStatus(format!(
+                                    "Warning: {} returned no playable streams.",
                                     blocked_addons.join(", ")
                                 )))
                                 .ok();
                         }
 
                         if !releases.is_empty() {
-                            let id_clone = id.clone();
-                            let releases_clone = releases.clone();
-                            let provider = context.provider;
-                            tokio::task::spawn_blocking(move || {
-                                crate::cache::set_provider_stream_cache_typed(
-                                    provider,
-                                    &id_clone,
-                                    season,
-                                    episode,
-                                    &releases_clone,
-                                );
-                            });
+                            // A list that is missing an addon that failed or timed
+                            // out must not be cached, or the missing source stays
+                            // hidden until the cache expires.
+                            if failed_addons.is_empty() {
+                                let id_clone = id.clone();
+                                let releases_clone = releases.clone();
+                                let provider = context.provider;
+                                tokio::task::spawn_blocking(move || {
+                                    crate::cache::set_provider_stream_cache_typed(
+                                        provider,
+                                        &id_clone,
+                                        season,
+                                        episode,
+                                        &releases_clone,
+                                    );
+                                });
+                            }
 
                             sender
                                 .send(Action::EpisodeStreamsReady(
@@ -1339,7 +1408,12 @@ impl App {
                                     id,
                                     season,
                                     episode,
-                                    "No streams found. Press 'r' to retry.".into(),
+                                    match &failure_detail {
+                                        Some(detail) => format!(
+                                            "No streams found: {detail}. Press 'r' to retry."
+                                        ),
+                                        None => "No streams found. Press 'r' to retry.".into(),
+                                    },
                                 ))
                                 .ok();
                         }
@@ -1566,11 +1640,21 @@ impl App {
                                 } else {
                                     !link.is_empty() && link == i_link
                                 };
-                                let same_filename =
-                                    !item.filename.is_empty() && item.filename == i.filename;
+                                let same_filename = context.provider != ProviderKind::Addons
+                                    && !item.filename.is_empty()
+                                    && item.filename == i.filename;
 
                                 if same_url || same_filename {
-                                    if !item.mirrors.is_empty() && i.mirrors.is_empty() {
+                                    if context.provider == ProviderKind::Addons {
+                                        for m in &item.mirrors {
+                                            if !i.mirrors.iter().any(|em| {
+                                                em.resolver_url == m.resolver_url
+                                                    && em.label == m.label
+                                            }) {
+                                                i.mirrors.push(m.clone());
+                                            }
+                                        }
+                                    } else if !item.mirrors.is_empty() && i.mirrors.is_empty() {
                                         i.mirrors = item.mirrors.clone();
                                     }
                                     exists = true;
@@ -1604,10 +1688,12 @@ impl App {
                 }
 
                 let mut filtered = raw_list;
-                filtered.sort_by_key(|b| std::cmp::Reverse(b.resolution_u64()));
+                if context.provider != ProviderKind::Addons {
+                    filtered.sort_by_key(|b| std::cmp::Reverse(b.resolution_u64()));
+                }
 
                 let count = filtered.len();
-                if count > 0 {
+                if count > 0 && context.provider != ProviderKind::Addons {
                     if let Some(subject_id) = &self.state.active_subject_id {
                         let id_clone = subject_id.clone();
                         let filtered_clone = filtered.clone();
@@ -1623,12 +1709,21 @@ impl App {
                     }
                 }
 
+                // If streams were already shown while slower addons loaded, keep
+                // the cursor on the one the person was looking at.
+                let previously_selected = self
+                    .state
+                    .resource_list_state
+                    .selected()
+                    .and_then(|i| self.state.visible_resources().get(i).copied())
+                    .map(|r| r.filename.clone());
                 self.state.selected_resources = filtered;
                 self.state.is_loading = false;
                 self.state.is_fetching_streams = false;
                 self.state.has_streams_settled = true;
                 self.state.stream_error = None;
-                let preferred_stream_idx = if count > 0 {
+                let visible = self.state.visible_resources();
+                let preferred_stream_idx = if !visible.is_empty() {
                     let saved_stream = self
                         .state
                         .active_subject_id
@@ -1647,8 +1742,7 @@ impl App {
                         })
                         .and_then(|item| item.stream_filename.as_deref());
                     if let Some(target_file) = saved_stream {
-                        self.state
-                            .selected_resources
+                        visible
                             .iter()
                             .position(|r| r.filename == target_file)
                             .or(Some(0))
@@ -1658,6 +1752,9 @@ impl App {
                 } else {
                     None
                 };
+                let preferred_stream_idx = previously_selected
+                    .and_then(|name| visible.iter().position(|r| r.filename == name))
+                    .or(preferred_stream_idx);
                 self.state.resource_list_state.select(preferred_stream_idx);
                 self.state
                     .set_status_default(format!("{} streams available.", count));
@@ -1744,6 +1841,87 @@ impl App {
                     self.state.auto_play_on_ready = false;
                     self.action_sender.send(Action::PlayStream).ok();
                 }
+            }
+
+            Action::AddonStreamStatuses(
+                context,
+                request_id,
+                subject_id,
+                target_se,
+                target_ep,
+                statuses,
+            ) => {
+                if request_id != self.state.active_resource_request {
+                    return None;
+                }
+                if !self.details_context_is_current(context, &subject_id)
+                    || Some(&subject_id) != self.state.active_subject_id.as_ref()
+                {
+                    return None;
+                }
+                if target_se != self.state.selected_season
+                    || target_ep != self.state.selected_episode
+                {
+                    return None;
+                }
+                self.state.addon_stream_statuses = statuses;
+            }
+
+            Action::EpisodeStreamsProgress(
+                context,
+                request_id,
+                subject_id,
+                target_se,
+                target_ep,
+                releases,
+                pending,
+            ) => {
+                if request_id != self.state.active_resource_request {
+                    return None;
+                }
+                if !self.details_context_is_current(context, &subject_id)
+                    || Some(&subject_id) != self.state.active_subject_id.as_ref()
+                {
+                    return None;
+                }
+                if target_se != self.state.selected_season
+                    || target_ep != self.state.selected_episode
+                {
+                    return None;
+                }
+                if releases.is_empty() {
+                    return None;
+                }
+
+                // Keep the cursor on the stream the person is looking at while
+                // new ones are slotted in around it.
+                let selected_filename = self
+                    .state
+                    .resource_list_state
+                    .selected()
+                    .and_then(|i| self.state.visible_resources().get(i).copied())
+                    .map(|r| r.filename.clone());
+                let mut list = releases;
+                if context.provider != ProviderKind::Addons {
+                    list.sort_by_key(|b| std::cmp::Reverse(b.resolution_u64()));
+                }
+                let count = list.len();
+                self.state.selected_resources = list;
+                let visible = self.state.visible_resources();
+                let keep_idx = if visible.is_empty() {
+                    None
+                } else {
+                    selected_filename
+                        .and_then(|name| visible.iter().position(|r| r.filename == name))
+                        .or(Some(0))
+                };
+
+                self.state.resource_list_state.select(keep_idx);
+                self.state.stream_error = None;
+                self.state.is_loading = false;
+                self.state.set_status_default(format!(
+                    "{count} streams so far, {pending} more source(s) loading..."
+                ));
             }
 
             Action::EpisodeStreamsFailed(

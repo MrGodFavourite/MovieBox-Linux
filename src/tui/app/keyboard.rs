@@ -82,6 +82,33 @@ impl App {
             }
         }
 
+        // Esc closes a player that is still loading (a wrong file, an
+        // unsupported 4K stream) so the next link can be tried at once.
+        if key.code == KeyCode::Esc
+            && self.state.is_playing
+            && self.state.input_mode != InputMode::Editing
+            && !self.state.tv_input_active
+            && !self.state.addon_input_active
+            && !self.state.has_active_modal()
+        {
+            match crate::player::request_playback_cancel() {
+                crate::player::CancelRequest::Cancelled => {
+                    self.state.notify(
+                        crate::tui::overlay::NotificationKind::Info,
+                        "Playback Cancelled",
+                        "Closing the player.",
+                    );
+                    return None;
+                }
+                crate::player::CancelRequest::Armed => {
+                    self.state
+                        .set_status_short("Press Esc again to close the player.");
+                    return None;
+                }
+                crate::player::CancelRequest::NoPlayer => {}
+            }
+        }
+
         if let KeyCode::Char('x') | KeyCode::Char('X') = key.code
             && self.state.download_progress.is_some()
             && self.state.input_mode != InputMode::Editing
@@ -1208,6 +1235,40 @@ impl App {
                                 && !self.state.is_download_subtitle_popup
                             {
                                 self.action_sender.send(Action::Refresh).ok();
+                            }
+                        }
+                        KeyCode::Char('[') => {
+                            if !self.state.subtitle_popup
+                                && !self.state.player_picker_popup
+                                && !self.state.is_download_subtitle_popup
+                            {
+                                self.state.cycle_addon_filter(false);
+                            }
+                        }
+                        KeyCode::Char(']') => {
+                            if !self.state.subtitle_popup
+                                && !self.state.player_picker_popup
+                                && !self.state.is_download_subtitle_popup
+                            {
+                                self.state.cycle_addon_filter(true);
+                            }
+                        }
+                        KeyCode::Char('0') => {
+                            if !self.state.subtitle_popup
+                                && !self.state.player_picker_popup
+                                && !self.state.is_download_subtitle_popup
+                            {
+                                self.state.set_addon_filter(None);
+                            }
+                        }
+                        KeyCode::Char(c @ '1'..='9') => {
+                            if !self.state.subtitle_popup
+                                && !self.state.player_picker_popup
+                                && !self.state.is_download_subtitle_popup
+                                && let Some(idx) = c.to_digit(10).map(|d| (d as usize).saturating_sub(1))
+                                && let Some(tab) = self.state.addon_filter_tabs().get(idx)
+                            {
+                                self.state.set_addon_filter(Some(tab.name.clone()));
                             }
                         }
                         KeyCode::Char('?') => {

@@ -298,6 +298,8 @@ impl App {
                     pool.episode_index.insert((se, ep), streams.clone());
                 }
                 self.state.selected_resources.clear();
+                self.state.addon_stream_statuses.clear();
+                self.state.addon_stream_filter = None;
                 self.state.is_loading = true;
                 self.state.is_fetching_streams = true;
                 self.state.set_status_short("Loading streams...");
@@ -314,6 +316,8 @@ impl App {
                     .ok();
             } else {
                 self.state.selected_resources.clear();
+                self.state.addon_stream_statuses.clear();
+                self.state.addon_stream_filter = None;
                 self.state.is_loading = true;
                 self.state.is_fetching_streams = true;
                 self.state.set_status_short("Loading streams...");
@@ -342,7 +346,18 @@ impl App {
 
     pub(super) fn get_selected_release(&self) -> Option<Release> {
         let idx = self.state.resource_list_state.selected()?;
-        self.state.selected_resources.get(idx).cloned()
+        let mut rel = self.state.visible_resources().get(idx).map(|r| (*r).clone())?;
+        if let Some(addon_name) = self.state.addon_stream_filter.as_deref()
+            && rel.mirrors.len() > 1
+            && let Some(pos) = rel
+                .mirrors
+                .iter()
+                .position(|m| crate::providers::addons::mirror_matches_addon(&m.label, addon_name))
+            && pos > 0
+        {
+            rel.mirrors.swap(0, pos);
+        }
+        Some(rel)
     }
 }
 
@@ -397,7 +412,25 @@ impl App {
                     return None;
                 }
                 if !self.state.notifications.is_empty() {
+                    let torrent_starting = self.state.is_resolving_playback
+                        && self
+                            .state
+                            .has_sticky_notification(super::playback::TORRENT_NOTICE_TITLE);
                     self.state.notifications.clear();
+                    if torrent_starting {
+                        // Esc on the "torrent running" notice cancels the start.
+                        self.request_tasks.cancel_playback_resolve();
+                        crate::torrent_engine::end_session();
+                        if self.state.download_progress.is_none() {
+                            crate::torrent_engine::pause_all_background();
+                        }
+                        self.state.is_resolving_playback = false;
+                        self.state.notify(
+                            crate::tui::overlay::NotificationKind::Info,
+                            "Playback Cancelled",
+                            "Torrent start cancelled.",
+                        );
+                    }
                     return None;
                 }
                 if self.state.favorites_focus {
@@ -473,6 +506,8 @@ impl App {
                 {
                     let next_id = dub.subject_id.clone();
                     self.state.selected_resources.clear();
+                    self.state.addon_stream_statuses.clear();
+                    self.state.addon_stream_filter = None;
                     self.state.resource_list_state.select(None);
                     self.state.language_chosen = true;
                     self.state.language_list_state.select(Some(idx));
@@ -653,7 +688,7 @@ impl App {
                     Screen::Details => match self.state.details_pane {
                         crate::tui::state::DetailsPane::Streams => {
                             let current = self.state.resource_list_state.selected().unwrap_or(0);
-                            if current + 1 < self.state.selected_resources.len() {
+                            if current + 1 < self.state.visible_resources().len() {
                                 self.state.resource_list_state.select(Some(current + 1));
                             }
                         }
@@ -843,6 +878,8 @@ impl App {
                         );
                         self.state.selected_details = Some(fallback_details);
                         self.state.selected_resources.clear();
+                        self.state.addon_stream_statuses.clear();
+                        self.state.addon_stream_filter = None;
                         self.state.is_loading = true;
                         self.state.is_fetching_streams = false;
                         self.state.stream_error = None;
@@ -927,6 +964,8 @@ impl App {
                 MediaDetails::from_search_result(&item, self.state.search_preview.as_ref());
             self.state.selected_details = Some(fallback_details);
             self.state.selected_resources.clear();
+            self.state.addon_stream_statuses.clear();
+            self.state.addon_stream_filter = None;
             self.state.is_loading = true;
             self.state.is_fetching_streams = false;
             self.state.stream_error = None;

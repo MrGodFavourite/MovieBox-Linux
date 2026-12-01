@@ -8,6 +8,7 @@ impl App {
                 let mut needs_redraw = (self.state.is_loading && self.state.tick_count % 5 == 0)
                     || self.state.tick_count < 15;
                 self.state.tick_count = self.state.tick_count.wrapping_add(1);
+                self.tick_torrent_notice();
                 if !self.state.notifications.is_empty() {
                     needs_redraw = true;
                     self.state.expire_notifications();
@@ -76,7 +77,11 @@ impl App {
                                 found_cached = true;
                                 let count = cached.len();
                                 self.state.selected_resources = cached.clone();
+                                self.state.addon_stream_statuses.clear();
+                                self.state.addon_stream_filter = None;
                                 self.state.is_loading = false;
+                                self.state.is_fetching_streams = false;
+                                self.state.has_streams_settled = true;
                                 let preferred_stream_idx = if count > 0 {
                                     let provider_key =
                                         self.provider_for_subject(&subject_id).cache_key();

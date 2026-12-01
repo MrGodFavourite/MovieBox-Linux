@@ -130,6 +130,27 @@ where
     deserializer.deserialize_any(StringOrNumberVisitor)
 }
 
+/// `videoSize` arrives as an integer from most addons, but some send a float or
+/// a numeric string. Anything unreadable becomes `None` instead of failing.
+fn de_opt_u64_lenient<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = <Option<serde_json::Value> as serde::Deserialize>::deserialize(deserializer)?;
+    let non_negative = |f: f64| (f.is_finite() && f >= 0.0).then_some(f as u64);
+    Ok(match value {
+        Some(serde_json::Value::Number(n)) => {
+            n.as_u64().or_else(|| n.as_f64().and_then(non_negative))
+        }
+        Some(serde_json::Value::String(s)) => s
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .or_else(|| s.trim().parse::<f64>().ok().and_then(non_negative)),
+        _ => None,
+    })
+}
+
 fn de_opt_usize_or_string<'de, D>(deserializer: D) -> Result<Option<usize>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -400,7 +421,7 @@ pub struct MetaDetail {
     pub videos: Vec<MetaVideo>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct StreamBehaviorHints {
     #[serde(rename = "notWebReady", default)]
     pub not_web_ready: bool,
@@ -408,12 +429,16 @@ pub struct StreamBehaviorHints {
     pub headers: Option<HashMap<String, String>>,
     #[serde(rename = "proxyHeaders", default)]
     pub proxy_headers: Option<serde_json::Value>,
-    #[serde(rename = "videoSize")]
+    #[serde(
+        rename = "videoSize",
+        default,
+        deserialize_with = "de_opt_u64_lenient"
+    )]
     pub video_size: Option<u64>,
     pub filename: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct StreamItem {
     pub name: Option<String>,
     pub title: Option<String>,
@@ -421,6 +446,19 @@ pub struct StreamItem {
     pub url: Option<String>,
     #[serde(rename = "behaviorHints")]
     pub behavior_hints: Option<StreamBehaviorHints>,
+    /// Torrent info-hash (40 hex chars) for P2P streams.
+    #[serde(rename = "infoHash", default)]
+    pub info_hash: Option<String>,
+    /// Zero-based index of the video file inside the torrent.
+    #[serde(
+        rename = "fileIdx",
+        default,
+        deserialize_with = "de_opt_usize_or_string"
+    )]
+    pub file_idx: Option<usize>,
+    /// Tracker (`tracker:udp://...`) and DHT (`dht:<hash>`) hints for the swarm.
+    #[serde(default, deserialize_with = "de_string_or_vec")]
+    pub sources: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

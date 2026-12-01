@@ -2,12 +2,18 @@ pub mod adapter;
 pub mod aggregator;
 pub mod client;
 pub mod models;
+pub mod nuvio;
+pub mod torrent;
 
 pub use adapter::{
     meta_detail_to_media_details, meta_to_catalog_item, release_to_playback_source,
     stream_item_to_release,
 };
-pub use aggregator::aggregate_streams;
+pub use aggregator::{
+    AddonStreamState, AddonStreamStatus, StreamAggregation, aggregate_streams,
+    aggregate_streams_detailed, aggregate_streams_progressive, extract_addon_name_from_label,
+    mirror_matches_addon, release_matches_addon,
+};
 pub use client::AddonClient;
 pub use models::{AddonManifest, InstalledAddon, MetaDetail, MetaItem, StreamItem};
 
@@ -111,42 +117,68 @@ impl Provider for AddonClient {
             vec!["series", "movie", "tv", "anime", "other"]
         };
 
-        let mut best_detail: Option<models::MetaDetail> = None;
-
-        for addon in &target_addons {
+        // Ask every metadata addon at once and keep the richest answer: an addon
+        // that has not caught up with a new season must not hide the one that has.
+        let hint_ref = &type_hint;
+        let types_ref = &types_to_try;
+        let lookups = target_addons.iter().map(move |addon| {
             let base_url = Self::base_addon_url(&addon.manifest_url);
-            for t in &types_to_try {
-                if let Ok(d) = self.fetch_meta(&base_url, t, clean_id).await {
+            async move {
+                let mut fallback: Option<models::MetaDetail> = None;
+                for t in types_ref.iter() {
+                    let Ok(d) = self.fetch_meta(&base_url, t, clean_id).await else {
+                        continue;
+                    };
                     let has_valid_id = d.id == clean_id;
                     let has_title = !d.name.trim().is_empty()
                         || d.title.as_deref().is_some_and(|t| !t.trim().is_empty());
-                    if has_valid_id && has_title {
-                        if !d.videos.is_empty()
-                            || d.r#type.eq_ignore_ascii_case("series")
-                            || d.r#type.eq_ignore_ascii_case("tv")
-                        {
-                            let mut details = adapter::meta_detail_to_media_details(&d);
-                            if let Some(hint) = &type_hint {
-                                details.id.value = format!("{hint}:{clean_id}");
-                            }
-                            return Ok(details);
-                        }
-                        if type_hint.as_deref() == Some("movie")
-                            && d.r#type.eq_ignore_ascii_case("movie")
-                        {
-                            let mut details = adapter::meta_detail_to_media_details(&d);
-                            details.id.value = format!("movie:{clean_id}");
-                            return Ok(details);
-                        }
-                        if best_detail.is_none() {
-                            best_detail = Some(d);
-                        }
+                    if !(has_valid_id && has_title) {
+                        continue;
+                    }
+                    let series_like = !d.videos.is_empty()
+                        || d.r#type.eq_ignore_ascii_case("series")
+                        || d.r#type.eq_ignore_ascii_case("tv");
+                    let movie_match = hint_ref.as_deref() == Some("movie")
+                        && d.r#type.eq_ignore_ascii_case("movie");
+                    if series_like || movie_match {
+                        return (Some(d), true);
+                    }
+                    if fallback.is_none() {
+                        fallback = Some(d);
                     }
                 }
+                (fallback, false)
+            }
+        });
+        let results = futures::future::join_all(lookups).await;
+
+        let mut primaries: Vec<models::MetaDetail> = Vec::new();
+        let mut best_fallback: Option<models::MetaDetail> = None;
+        for (detail, primary) in results {
+            let Some(d) = detail else { continue };
+            if primary {
+                primaries.push(d);
+            } else if best_fallback.is_none() {
+                best_fallback = Some(d);
             }
         }
 
-        if let Some(d) = best_detail {
+        // Base = the addon with the most episodes. Episodes the others have and
+        // the base lacks (e.g. a brand-new season) are added on top of it.
+        let mut best_primary: Option<models::MetaDetail> = None;
+        if !primaries.is_empty() {
+            let mut base_idx = 0;
+            for (i, d) in primaries.iter().enumerate() {
+                if d.videos.len() > primaries[base_idx].videos.len() {
+                    base_idx = i;
+                }
+            }
+            let mut base = primaries.remove(base_idx);
+            merge_meta_videos(&mut base, &primaries);
+            best_primary = Some(base);
+        }
+
+        if let Some(d) = best_primary.or(best_fallback) {
             let mut details = adapter::meta_detail_to_media_details(&d);
             if let Some(hint) = &type_hint {
                 details.id.value = format!("{hint}:{clean_id}");
@@ -155,5 +187,40 @@ impl Provider for AddonClient {
         }
 
         Err(ProviderError::NotFound)
+    }
+}
+
+fn video_key(v: &models::MetaVideo) -> (usize, usize) {
+    (
+        v.season.unwrap_or(1),
+        v.episode.or(v.number).unwrap_or(1),
+    )
+}
+
+/// Adds episodes from `others` that `base` does not have, and fills blank
+/// titles/overviews/thumbnails of episodes it already has.
+fn merge_meta_videos(base: &mut models::MetaDetail, others: &[models::MetaDetail]) {
+    for other in others {
+        for v in &other.videos {
+            let key = video_key(v);
+            if let Some(existing) = base.videos.iter_mut().find(|b| video_key(b) == key) {
+                if existing.title.is_none() && existing.name.is_none() {
+                    existing.title = v.title.clone();
+                    existing.name = v.name.clone();
+                }
+                if existing.overview.is_none() && existing.description.is_none() {
+                    existing.overview = v.overview.clone();
+                    existing.description = v.description.clone();
+                }
+                if existing.thumbnail.is_none() {
+                    existing.thumbnail = v.thumbnail.clone();
+                }
+                if existing.released.is_none() {
+                    existing.released = v.released.clone();
+                }
+            } else {
+                base.videos.push(v.clone());
+            }
+        }
     }
 }

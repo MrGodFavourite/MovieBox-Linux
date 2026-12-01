@@ -10,7 +10,7 @@ use crate::tui::{
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph, Wrap},
 };
@@ -325,6 +325,202 @@ fn compute_synopsis_area(
     let abs_y = meta_area.y + synopsis_rel_y as u16;
     let height = actual_synopsis_lines as u16;
     Rect::new(meta_area.x, abs_y, meta_area.width, height)
+}
+
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddonFilterPill {
+    pub filter: Option<String>,
+    pub rect: Rect,
+}
+
+pub fn addon_filter_bar_visible(state: &AppState) -> bool {
+    state.current_subject_provider() == crate::providers::models::ProviderKind::Addons
+        && !state.addon_filter_tabs().is_empty()
+}
+
+pub fn layout_addon_filter_pills(
+    state: &AppState,
+    bar_area: Rect,
+    theme: &Theme,
+    modal_active: bool,
+) -> (Vec<AddonFilterPill>, Line<'static>) {
+    use crate::providers::addons::AddonStreamState;
+
+    if bar_area.width == 0 || bar_area.height == 0 {
+        return (Vec::new(), Line::default());
+    }
+
+    let tabs = state.addon_filter_tabs();
+    if tabs.is_empty() {
+        return (Vec::new(), Line::default());
+    }
+
+    struct RawPill {
+        filter: Option<String>,
+        label: String,
+        is_active: bool,
+        style: Style,
+    }
+
+    let mut raw_pills = Vec::with_capacity(tabs.len() + 1);
+    let all_active = state.addon_stream_filter.is_none();
+    let all_label = format!(" All ({}) ", state.selected_resources.len());
+    let active_bg = theme.accent.fg.unwrap_or(Color::Cyan);
+    let active_style = if modal_active {
+        theme.muted
+    } else if state.basic_terminal {
+        theme.accent.add_modifier(Modifier::BOLD | Modifier::REVERSED)
+    } else {
+        Style::default()
+            .fg(theme.base)
+            .bg(active_bg)
+            .add_modifier(Modifier::BOLD)
+    };
+    let inactive_bg = theme.surface0.bg;
+    let with_pill_bg = |base: Style| -> Style {
+        if state.basic_terminal {
+            base
+        } else if let Some(bg) = inactive_bg {
+            base.bg(bg)
+        } else {
+            base
+        }
+    };
+
+    raw_pills.push(RawPill {
+        filter: None,
+        label: all_label,
+        is_active: all_active,
+        style: if all_active {
+            active_style
+        } else if modal_active {
+            theme.muted
+        } else {
+            with_pill_bg(theme.subtext1)
+        },
+    });
+
+    for tab in tabs {
+        let is_active = state
+            .addon_stream_filter
+            .as_deref()
+            .is_some_and(|cur| cur.eq_ignore_ascii_case(&tab.name));
+        let label = match &tab.state {
+            AddonStreamState::Loading => {
+                if state.basic_terminal {
+                    format!(" {} ... ", tab.name)
+                } else {
+                    format!(" {} … ", tab.name)
+                }
+            }
+            AddonStreamState::Found(n) => format!(" {} ({n}) ", tab.name),
+            AddonStreamState::Empty | AddonStreamState::Blocked => format!(" {} (0) ", tab.name),
+            AddonStreamState::Failed(_) => format!(" {} (!) ", tab.name),
+        };
+        let style = if is_active {
+            active_style
+        } else if modal_active {
+            theme.muted
+        } else {
+            match &tab.state {
+                AddonStreamState::Loading => with_pill_bg(theme.lavender),
+                AddonStreamState::Found(_) => with_pill_bg(theme.success),
+                AddonStreamState::Empty => with_pill_bg(theme.text_dim),
+                AddonStreamState::Blocked => with_pill_bg(theme.rating),
+                AddonStreamState::Failed(_) => with_pill_bg(theme.error),
+            }
+        };
+        raw_pills.push(RawPill {
+            filter: Some(tab.name),
+            label,
+            is_active,
+            style,
+        });
+    }
+
+    let active_idx = raw_pills.iter().position(|p| p.is_active).unwrap_or(0);
+    let max_width = bar_area.width as usize;
+
+    let mut start = 0usize;
+    loop {
+        let left_reserve = if start > 0 { 2 } else { 0 };
+        let mut used = left_reserve;
+        let mut active_fits = false;
+        for (idx, pill) in raw_pills.iter().enumerate().skip(start) {
+            let pw = crate::tui::text::width(&pill.label);
+            let gap = if idx > start { 1 } else { 0 };
+            let right_reserve = if idx + 1 < raw_pills.len() { 2 } else { 0 };
+            if used + gap + pw + right_reserve <= max_width || idx == start {
+                used += gap + pw;
+                if idx == active_idx {
+                    active_fits = true;
+                }
+            } else {
+                break;
+            }
+        }
+        if active_fits || start >= active_idx {
+            break;
+        }
+        start += 1;
+    }
+
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut hit_rects: Vec<AddonFilterPill> = Vec::new();
+    let mut cursor_x = bar_area.x;
+    let bar_end_x = bar_area.x.saturating_add(bar_area.width);
+
+    if start > 0 {
+        let arrow = if state.basic_terminal { "< " } else { "‹ " };
+        let arrow_w = crate::tui::text::width(arrow) as u16;
+        spans.push(Span::styled(arrow, if modal_active { theme.muted } else { theme.text_dim }));
+        cursor_x = cursor_x.saturating_add(arrow_w);
+    }
+
+    let mut truncated_right = false;
+    for (idx, pill) in raw_pills.into_iter().enumerate().skip(start) {
+        let gap_w: u16 = if idx > start { 1 } else { 0 };
+        let pill_w = crate::tui::text::width(&pill.label) as u16;
+        let needed = cursor_x.saturating_add(gap_w).saturating_add(pill_w);
+        if needed > bar_end_x {
+            if idx == start {
+                let avail = bar_end_x.saturating_sub(cursor_x) as usize;
+                let truncated =
+                    crate::tui::text::truncate_width(&pill.label, avail).into_owned();
+                let tw = crate::tui::text::width(&truncated) as u16;
+                if tw > 0 {
+                    hit_rects.push(AddonFilterPill {
+                        filter: pill.filter,
+                        rect: Rect::new(cursor_x, bar_area.y, tw, 1),
+                    });
+                    spans.push(Span::styled(truncated, pill.style));
+                }
+            } else {
+                truncated_right = true;
+            }
+            break;
+        }
+        if gap_w > 0 {
+            spans.push(Span::raw(" "));
+            cursor_x = cursor_x.saturating_add(gap_w);
+        }
+        hit_rects.push(AddonFilterPill {
+            filter: pill.filter,
+            rect: Rect::new(cursor_x, bar_area.y, pill_w, 1),
+        });
+        spans.push(Span::styled(pill.label, pill.style));
+        cursor_x = cursor_x.saturating_add(pill_w);
+    }
+
+    if truncated_right && cursor_x < bar_end_x {
+        let arrow = if state.basic_terminal { " >" } else { " ›" };
+        if cursor_x.saturating_add(2) <= bar_end_x {
+            spans.push(Span::styled(arrow, if modal_active { theme.muted } else { theme.text_dim }));
+        }
+    }
+
+    (hit_rects, Line::from(spans))
 }
 
 pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) {
@@ -919,9 +1115,16 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         (max_visible_items.min(max_rows) as u16) + 2
     };
 
+    let addon_bar_shown = addon_filter_bar_visible(state);
     let streams_height_cap = if state.has_streams_settled && streams_count > 0 {
-        let capped =
-            (streams_count as u16 + 3).min(bottom_area.height.saturating_sub(selector_height));
+        let overhead = if addon_bar_shown { 4 } else { 3 };
+        let min_rows = if addon_bar_shown && state.visible_resources().is_empty() {
+            streams_count.max(2)
+        } else {
+            streams_count
+        };
+        let capped = (min_rows as u16 + overhead)
+            .min(bottom_area.height.saturating_sub(selector_height));
         Constraint::Length(capped)
     } else {
         Constraint::Min(3)
@@ -1225,10 +1428,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
     let (streams_border, streams_title_style, streams_highlight_style, streams_highlight_symbol) =
         pane_styles(streams_focused, modal_active, state.basic_terminal, theme);
 
-    let list = &state.selected_resources;
+    let list = state.visible_resources();
     let visible_count = list.len();
+    let show_addon_bar = addon_filter_bar_visible(state) && streams_area.height >= 4;
 
-    let streams_title = if streams_count > 0 {
+    let streams_title = if visible_count > 0 {
         let selected = state
             .resource_list_state
             .selected()
@@ -1351,7 +1555,13 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             .iter()
             .enumerate()
             .map(|(i, file)| {
-                let resolution = file.resolution_i64();
+                let resolution = if file.provider == crate::providers::models::ProviderKind::Addons
+                    && file.quality.is_none()
+                {
+                    0
+                } else {
+                    file.resolution_i64()
+                };
                 let codec = file.codec.as_deref().unwrap_or("None");
 
                 let size_formatted = file
@@ -1384,7 +1594,19 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     metadata_style(theme)
                 };
 
-                let clean_source = crate::tui::text::clean_stream_text(file.source_label());
+                let source_label = state
+                    .addon_stream_filter
+                    .as_deref()
+                    .and_then(|addon_name| {
+                        file.mirrors
+                            .iter()
+                            .find(|m| {
+                                crate::providers::addons::mirror_matches_addon(&m.label, addon_name)
+                            })
+                            .map(|m| m.label.as_str())
+                    })
+                    .unwrap_or_else(|| file.source_label());
+                let clean_source = crate::tui::text::clean_stream_text(source_label);
                 let is_redundant_source = {
                     let l = clean_source.to_ascii_lowercase();
                     let parts: Vec<&str> = l
@@ -1507,18 +1729,40 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             })
             .collect();
 
-        let streams_table = Table::new(table_rows, widths)
-            .header(header)
-            .block(streams_block)
-            .row_highlight_style(streams_highlight_style)
-            .highlight_symbol(streams_highlight_symbol);
+        if show_addon_bar {
+            let inner = streams_block.inner(streams_area);
+            frame.render_widget(streams_block, streams_area);
+            let inner_chunks = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([Constraint::Length(1), Constraint::Min(1)])
+                .split(inner);
+            let (_, filter_line) =
+                layout_addon_filter_pills(state, inner_chunks[0], theme, modal_active);
+            frame.render_widget(Paragraph::new(filter_line), inner_chunks[0]);
 
-        frame.render_stateful_widget(streams_table, streams_area, &mut state.resource_list_state);
+            let streams_table = Table::new(table_rows, widths)
+                .header(header)
+                .row_highlight_style(streams_highlight_style)
+                .highlight_symbol(streams_highlight_symbol);
+            frame.render_stateful_widget(
+                streams_table,
+                inner_chunks[1],
+                &mut state.resource_list_state,
+            );
+        } else {
+            let streams_table = Table::new(table_rows, widths)
+                .header(header)
+                .block(streams_block)
+                .row_highlight_style(streams_highlight_style)
+                .highlight_symbol(streams_highlight_symbol);
+
+            frame.render_stateful_widget(streams_table, streams_area, &mut state.resource_list_state);
+        }
 
         render_scroll_indicator(
             frame,
             streams_area,
-            list.len(),
+            visible_count,
             selected_idx.unwrap_or(0),
             theme,
             state.basic_terminal,
@@ -1536,7 +1780,30 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             || state.pending_episode_fetch.is_some()
             || !state.has_streams_settled;
 
-        let msg = if waiting_for_language {
+        let active_addon_empty_msg = state.addon_stream_filter.as_deref().map(|addon_name| {
+            let status = state
+                .addon_filter_tabs()
+                .into_iter()
+                .find(|t| t.name.eq_ignore_ascii_case(addon_name));
+            match status.map(|s| s.state) {
+                Some(crate::providers::addons::AddonStreamState::Loading) => {
+                    format!("Still fetching streams from {addon_name}...")
+                }
+                Some(crate::providers::addons::AddonStreamState::Failed(reason)) => {
+                    format!("{addon_name} failed: {reason}  (Press [ or ] to switch, 0 for All)")
+                }
+                Some(crate::providers::addons::AddonStreamState::Blocked) => {
+                    format!("{addon_name} returned no playable streams.  (Press [ or ] to switch, 0 for All)")
+                }
+                _ => {
+                    format!("No streams from {addon_name}.  (Press [ or ] to switch, 0 for All)")
+                }
+            }
+        });
+
+        let msg = if let Some(filtered_msg) = active_addon_empty_msg {
+            filtered_msg
+        } else if waiting_for_language {
             "Choose an audio track to load streams.".to_string()
         } else if let Some(error) = &state.stream_error {
             if error.contains("No stream sources") || error.contains("No streams available") {
@@ -1577,14 +1844,33 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         } else {
             theme.text_dim
         };
-        let inner = streams_block.inner(streams_area);
-        let pad = "\n".repeat((inner.height.saturating_sub(1) / 2) as usize);
-        let p = Paragraph::new(format!("{}{}", pad, msg))
-            .style(style)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: true })
-            .block(streams_block.clone());
-        frame.render_widget(p, streams_area);
+        if show_addon_bar {
+            let inner = streams_block.inner(streams_area);
+            frame.render_widget(streams_block.clone(), streams_area);
+            let inner_chunks = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([Constraint::Length(1), Constraint::Min(1)])
+                .split(inner);
+            let (_, filter_line) =
+                layout_addon_filter_pills(state, inner_chunks[0], theme, modal_active);
+            frame.render_widget(Paragraph::new(filter_line), inner_chunks[0]);
+
+            let pad = "\n".repeat((inner_chunks[1].height.saturating_sub(1) / 2) as usize);
+            let p = Paragraph::new(format!("{}{}", pad, msg))
+                .style(style)
+                .alignment(Alignment::Center)
+                .wrap(Wrap { trim: true });
+            frame.render_widget(p, inner_chunks[1]);
+        } else {
+            let inner = streams_block.inner(streams_area);
+            let pad = "\n".repeat((inner.height.saturating_sub(1) / 2) as usize);
+            let p = Paragraph::new(format!("{}{}", pad, msg))
+                .style(style)
+                .alignment(Alignment::Center)
+                .wrap(Wrap { trim: true })
+                .block(streams_block.clone());
+            frame.render_widget(p, streams_area);
+        }
     }
 
     let (mut primary_footer, secondary_footer) =
@@ -2039,7 +2325,9 @@ fn details_footer(
     }
 
     let mut secondary = Vec::new();
-    if !is_streams {
+    if is_streams && addon_filter_bar_visible(state) {
+        secondary.extend(footer_group("[/]", "Addon", false, theme, modal_active));
+    } else if !is_streams {
         secondary.extend(footer_group("Tab", "Streams", false, theme, modal_active));
     }
     secondary.extend(footer_group("f", fav_label, false, theme, modal_active));
@@ -3792,5 +4080,125 @@ mod tests {
         assert!(content.contains("Test Movie · Synopsis"));
         assert!(content.contains("complete movie summary rendered"));
         assert!(!content.contains("[Esc] Close"));
+    }
+
+    #[test]
+    fn test_addon_filter_bar_renders_statuses_and_filters_streams() {
+        use crate::providers::addons::{AddonStreamState, AddonStreamStatus};
+        use ratatui::{Terminal, backend::TestBackend};
+
+        let mut state = AppState {
+            selected_details: Some(MediaDetails {
+                id: ProviderMediaId {
+                    provider: ProviderKind::Addons,
+                    value: "movie:tt1234567".to_string(),
+                },
+                title: "Test Movie".to_string(),
+                media_type: MediaType::Movie,
+                year: Some("2025".to_string()),
+                description: None,
+                tagline: None,
+                imdb_rating: None,
+                director: None,
+                stars: None,
+                prints: None,
+                audios: None,
+                poster_url: None,
+                duration: None,
+                genres: vec![],
+                seasons: vec![],
+                dubs: vec![],
+            }),
+            active_subject_id: Some("movie:tt1234567".to_string()),
+            selected_resources: vec![
+                Release {
+                    provider: ProviderKind::Addons,
+                    filename: "Test.Movie.1080p.Torrentio.mkv".to_string(),
+                    quality: Some("1080p".to_string()),
+                    codec: Some("H264".to_string()),
+                    language: None,
+                    size_bytes: Some(1_000_000_000),
+                    season: None,
+                    episode: None,
+                    mirrors: vec![SourceMirror {
+                        label: "Torrentio · Torrent · 45 seeds".to_string(),
+                        resolver_url: "http://127.0.0.1:8080/t1".to_string(),
+                        headers: vec![],
+                        direct_file: true,
+                    }],
+                    resource_id: None,
+                },
+                Release {
+                    provider: ProviderKind::Addons,
+                    filename: "Test.Movie.720p.PenguPlay.mp4".to_string(),
+                    quality: Some("720p".to_string()),
+                    codec: Some("H264".to_string()),
+                    language: None,
+                    size_bytes: Some(500_000_000),
+                    season: None,
+                    episode: None,
+                    mirrors: vec![SourceMirror {
+                        label: "PenguPlay · Direct".to_string(),
+                        resolver_url: "https://example.com/p1.mp4".to_string(),
+                        headers: vec![],
+                        direct_file: true,
+                    }],
+                    resource_id: None,
+                },
+            ],
+            addon_stream_statuses: vec![
+                AddonStreamStatus {
+                    name: "Torrentio".to_string(),
+                    state: AddonStreamState::Found(1),
+                },
+                AddonStreamStatus {
+                    name: "PenguPlay".to_string(),
+                    state: AddonStreamState::Found(1),
+                },
+                AddonStreamStatus {
+                    name: "EmptyAddon".to_string(),
+                    state: AddonStreamState::Empty,
+                },
+                AddonStreamStatus {
+                    name: "BrokenAddon".to_string(),
+                    state: AddonStreamState::Failed("timed out".to_string()),
+                },
+            ],
+            has_streams_settled: true,
+            details_pane: crate::tui::state::DetailsPane::Streams,
+            ..Default::default()
+        };
+
+        assert!(addon_filter_bar_visible(&state));
+        assert_eq!(state.visible_resources().len(), 2);
+
+        state.set_addon_filter(Some("PenguPlay".to_string()));
+        assert_eq!(state.visible_resources().len(), 1);
+        assert_eq!(
+            state.visible_resources()[0].filename,
+            "Test.Movie.720p.PenguPlay.mp4"
+        );
+
+        let backend = TestBackend::new(100, 26);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::default();
+        terminal
+            .draw(|frame| {
+                draw(frame, frame.area(), &mut state, &theme);
+            })
+            .unwrap();
+
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(rendered.contains("All (2)"));
+        assert!(rendered.contains("Torrentio (1)"));
+        assert!(rendered.contains("PenguPlay (1)"));
+        assert!(rendered.contains("EmptyAddon (0)"));
+        assert!(rendered.contains("BrokenAddon (!)"));
     }
 }

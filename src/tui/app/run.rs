@@ -462,6 +462,8 @@ impl App {
             | Action::PreviewFailure(..)
             | Action::FetchEpisodeStreams { .. }
             | Action::EpisodeStreamsReady(..)
+            | Action::EpisodeStreamsProgress(..)
+            | Action::AddonStreamStatuses(..)
             | Action::EpisodeStreamsFailed(..)
             | Action::InitStreamPool(..)
             | Action::StreamPoolInitialized(..)

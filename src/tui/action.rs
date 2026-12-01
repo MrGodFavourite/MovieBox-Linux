@@ -118,6 +118,25 @@ pub enum Action {
         usize,
         Vec<crate::providers::models::Release>,
     ),
+    /// Streams found so far while slower addons are still answering. The last
+    /// field is how many addons have not answered yet.
+    EpisodeStreamsProgress(
+        crate::providers::models::RequestContext,
+        u64,
+        String,
+        usize,
+        usize,
+        Vec<crate::providers::models::Release>,
+        usize,
+    ),
+    AddonStreamStatuses(
+        crate::providers::models::RequestContext,
+        u64,
+        String,
+        usize,
+        usize,
+        Vec<crate::providers::addons::AddonStreamStatus>,
+    ),
     EpisodeStreamsFailed(
         crate::providers::models::RequestContext,
         u64,

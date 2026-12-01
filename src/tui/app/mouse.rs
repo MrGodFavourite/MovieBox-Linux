@@ -1128,11 +1128,38 @@ impl App {
 
         if streams_area.contains(ratatui::layout::Position::new(col, row)) {
             self.state.details_pane = DetailsPane::Streams;
-            let streams_count = self.state.selected_resources.len();
+            let show_addon_bar =
+                crate::tui::screens::details::addon_filter_bar_visible(&self.state)
+                    && streams_area.height >= 4;
+            if show_addon_bar && row == streams_area.y.saturating_add(1) {
+                let bar_area = Rect::new(
+                    streams_area.x.saturating_add(2),
+                    row,
+                    streams_area.width.saturating_sub(4),
+                    1,
+                );
+                let (pills, _) = crate::tui::screens::details::layout_addon_filter_pills(
+                    &self.state,
+                    bar_area,
+                    &self.theme,
+                    false,
+                );
+                if let Some(pill) = pills
+                    .into_iter()
+                    .find(|p| p.rect.contains(ratatui::layout::Position::new(col, row)))
+                {
+                    self.state.set_addon_filter(pill.filter);
+                }
+                return None;
+            }
+
+            let streams_count = self.state.visible_resources().len();
 
             if streams_count > 0 {
                 let list_start_y = if streams_area.height >= 4 {
-                    streams_area.y.saturating_add(2)
+                    streams_area
+                        .y
+                        .saturating_add(if show_addon_bar { 3 } else { 2 })
                 } else {
                     streams_area.y.saturating_add(1)
                 };
@@ -1181,6 +1208,7 @@ impl App {
         enum FooterAction {
             PlaySelect,
             Download,
+            AddonFilter,
             StreamsTab,
             Favorite,
             Info,
@@ -1202,7 +1230,9 @@ impl App {
         }
 
         let mut secondary = Vec::new();
-        if !is_streams {
+        if is_streams && crate::tui::screens::details::addon_filter_bar_visible(&self.state) {
+            secondary.push((FooterAction::AddonFilter, 5 + 1 + 5));
+        } else if !is_streams {
             secondary.push((FooterAction::StreamsTab, 5 + 1 + 7));
         }
         secondary.push((FooterAction::Favorite, 3 + 1 + fav_label_len));
@@ -1257,6 +1287,9 @@ impl App {
                         if let Some((title, content)) = self.state.active_overview() {
                             self.state.open_overview_modal(title, content);
                         }
+                    }
+                    FooterAction::AddonFilter => {
+                        self.state.cycle_addon_filter(true);
                     }
                     FooterAction::StreamsTab => {
                         self.action_sender.send(Action::TabPane).ok();

@@ -117,6 +117,7 @@ fn test_addon_episode_stream_filtering_and_isolation() {
             description: None,
             url: Some("https://cdn.example.com/s01e08_1080p.mp4".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("HdHub\n1080p".to_string()),
@@ -124,6 +125,7 @@ fn test_addon_episode_stream_filtering_and_isolation() {
             description: None,
             url: Some("https://cdn.example.com/s01e06_1080p.mp4".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("HdHub\n720p".to_string()),
@@ -131,6 +133,7 @@ fn test_addon_episode_stream_filtering_and_isolation() {
             description: None,
             url: Some("https://cdn.example.com/s01e08_720p.mp4".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("HdHub\n720p".to_string()),
@@ -138,6 +141,7 @@ fn test_addon_episode_stream_filtering_and_isolation() {
             description: None,
             url: Some("https://cdn.example.com/s01e07_720p.mp4".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
     ];
 
@@ -184,6 +188,7 @@ fn test_addon_movie_stream_resolution_remains_unaffected() {
         description: None,
         url: Some("https://cdn.example.com/inception_1080p.mp4".to_string()),
         behavior_hints: None,
+        ..Default::default()
     };
 
     let release = stream_item_to_release("Cinemeta", &movie_stream, 0, 0)
@@ -217,6 +222,7 @@ fn test_addon_stream_parsing_and_release_mapping() {
             video_size: Some(1_234_567_890),
             filename: Some("Breaking.Bad.S01E01.1080p.mkv".to_string()),
         }),
+        ..Default::default()
     };
 
     let release = stream_item_to_release("HdHub", &stream, 1, 1).expect("valid release");
@@ -319,7 +325,7 @@ async fn test_invalid_addon_manifest_url_shows_actionable_error_and_preserves_st
 }
 
 #[test]
-fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
+fn test_addon_mixed_stream_filtering_and_magnet_mapping() {
     let raw_streams = vec![
         StreamItem {
             name: Some("HTTP 1080p Stream".to_string()),
@@ -327,6 +333,7 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
             description: None,
             url: Some("https://example.test/stream1.mp4".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("HTTP 720p Stream".to_string()),
@@ -334,6 +341,7 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
             description: None,
             url: Some("http://example.test/stream2.mp4".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("Magnet Link".to_string()),
@@ -341,6 +349,7 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
             description: None,
             url: Some("magnet:?xt=urn:btih:d08244124e9f0863014f56947ab51404ec102770".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("Local File".to_string()),
@@ -348,6 +357,7 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
             description: None,
             url: Some("file:///etc/passwd".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("FTP Stream".to_string()),
@@ -355,6 +365,7 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
             description: None,
             url: Some("ftp://example.test/video.mkv".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("Invalid".to_string()),
@@ -362,6 +373,7 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
             description: None,
             url: Some("not-a-valid-url-string".to_string()),
             behavior_hints: None,
+            ..Default::default()
         },
         StreamItem {
             name: Some("Empty".to_string()),
@@ -369,6 +381,7 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
             description: None,
             url: None,
             behavior_hints: None,
+            ..Default::default()
         },
     ];
 
@@ -379,7 +392,9 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
         }
     }
 
-    assert_eq!(accepted_releases.len(), 2);
+    // Two HTTP streams plus the magnet, which now plays through the built-in
+    // torrent engine. file://, ftp:// and junk URLs are still rejected.
+    assert_eq!(accepted_releases.len(), 3);
     assert_eq!(
         accepted_releases[0].mirrors[0].resolver_url,
         "https://example.test/stream1.mp4"
@@ -387,6 +402,15 @@ fn test_addon_mixed_stream_filtering_and_magnet_rejection() {
     assert_eq!(
         accepted_releases[1].mirrors[0].resolver_url,
         "http://example.test/stream2.mp4"
+    );
+    let engine_prefix = format!(
+        "{}/stream?link=magnet",
+        moviebox_tui::config::torrent_engine_base()
+    );
+    assert!(
+        accepted_releases[2].mirrors[0]
+            .resolver_url
+            .starts_with(&engine_prefix)
     );
 }
 

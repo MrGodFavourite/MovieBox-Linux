@@ -182,6 +182,8 @@ pub struct AppState {
     pub selected_details: Option<MediaDetails>,
     pub active_subject_id: Option<String>,
     pub selected_resources: Vec<Release>,
+    pub addon_stream_statuses: Vec<crate::providers::addons::AddonStreamStatus>,
+    pub addon_stream_filter: Option<String>,
     pub stream_pool: std::collections::HashMap<String, SubjectStreamPool>,
     pub fetch_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub is_waiting_for_download_stream: bool,
@@ -360,6 +362,8 @@ impl Default for AppState {
             selected_details: None,
             active_subject_id: None,
             selected_resources: vec![],
+            addon_stream_statuses: vec![],
+            addon_stream_filter: None,
             stream_pool: std::collections::HashMap::new(),
             fetch_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             is_waiting_for_download_stream: false,
@@ -534,6 +538,8 @@ impl AppState {
         self.pending_playback_source = None;
         self.selected_details = None;
         self.selected_resources.clear();
+        self.addon_stream_statuses.clear();
+        self.addon_stream_filter = None;
         self.active_subject_id = None;
         self.available_seasons.clear();
         self.available_episode_numbers.clear();
@@ -684,18 +690,65 @@ impl AppState {
             return;
         }
 
-        if self.notifications.len() >= 3 {
-            let removable = self
-                .notifications
-                .iter()
-                .position(|notification| {
-                    notification.kind != crate::tui::overlay::NotificationKind::Error
-                })
-                .unwrap_or(0);
-            self.notifications.remove(removable);
-        }
+        self.make_room_for_notification();
         self.notifications
             .push_back(crate::tui::overlay::Notification::new(kind, title, message));
+    }
+
+    /// Drops the least important notification when three are already shown.
+    /// Sticky notices (a running torrent) and errors are kept as long as
+    /// anything else can go instead.
+    fn make_room_for_notification(&mut self) {
+        if self.notifications.len() < 3 {
+            return;
+        }
+        let removable = self
+            .notifications
+            .iter()
+            .position(|n| {
+                !n.sticky && n.kind != crate::tui::overlay::NotificationKind::Error
+            })
+            .or_else(|| self.notifications.iter().position(|n| !n.sticky))
+            .unwrap_or(0);
+        self.notifications.remove(removable);
+    }
+
+    /// Shows (or updates in place) a notification that does not expire.
+    /// It stays until [`AppState::dismiss_notification`] removes it.
+    pub fn notify_sticky(
+        &mut self,
+        kind: crate::tui::overlay::NotificationKind,
+        title: impl Into<String>,
+        message: impl Into<String>,
+    ) {
+        let title = title.into();
+        let message = message.into();
+        if let Some(existing) = self
+            .notifications
+            .iter_mut()
+            .find(|n| n.sticky && n.title == title)
+        {
+            existing.kind = kind;
+            existing.message = message;
+            return;
+        }
+        self.make_room_for_notification();
+        self.notifications
+            .push_back(crate::tui::overlay::Notification::new_sticky(
+                kind, title, message,
+            ));
+    }
+
+    pub fn has_sticky_notification(&self, title: &str) -> bool {
+        self.notifications
+            .iter()
+            .any(|n| n.sticky && n.title == title)
+    }
+
+    /// Removes the sticky notification with this title, if it is showing.
+    pub fn dismiss_notification(&mut self, title: &str) {
+        self.notifications
+            .retain(|n| !(n.sticky && n.title == title));
     }
 
     pub fn expire_notifications(&mut self) {
@@ -846,6 +899,8 @@ impl AppState {
         self.active_subject_id = None;
         self.selected_details = None;
         self.selected_resources.clear();
+        self.addon_stream_statuses.clear();
+        self.addon_stream_filter = None;
         self.is_fetching_streams = false;
         self.pending_episode_fetch = None;
         self.auto_play_on_ready = false;
@@ -859,6 +914,106 @@ impl AppState {
         self.language_list_state.select(None);
         self.details_pane = DetailsPane::Streams;
         self.has_streams_settled = false;
+    }
+
+    /// Addon tabs for the Streams filter bar, busiest first: addons with the
+    /// most streams lead, then addons still loading, then empty, blocked and
+    /// failed ones. Recomputed on every draw, so the order follows the live
+    /// counts as slower addons answer. Equal counts keep the install order.
+    pub fn addon_filter_tabs(&self) -> Vec<crate::providers::addons::AddonStreamStatus> {
+        use crate::providers::addons::AddonStreamState;
+
+        let mut tabs = self.addon_filter_tabs_unsorted();
+        tabs.sort_by_key(|tab| match &tab.state {
+            AddonStreamState::Found(n) => (0u8, std::cmp::Reverse(*n)),
+            AddonStreamState::Loading => (1, std::cmp::Reverse(0)),
+            AddonStreamState::Empty => (2, std::cmp::Reverse(0)),
+            AddonStreamState::Blocked => (3, std::cmp::Reverse(0)),
+            AddonStreamState::Failed(_) => (4, std::cmp::Reverse(0)),
+        });
+        tabs
+    }
+
+    fn addon_filter_tabs_unsorted(&self) -> Vec<crate::providers::addons::AddonStreamStatus> {
+        if !self.addon_stream_statuses.is_empty() {
+            return self.addon_stream_statuses.clone();
+        }
+        if self.current_subject_provider() != ProviderKind::Addons || self.selected_resources.is_empty() {
+            return Vec::new();
+        }
+        let mut names: Vec<String> = Vec::new();
+        for rel in &self.selected_resources {
+            for mirror in &rel.mirrors {
+                let raw = crate::providers::addons::extract_addon_name_from_label(&mirror.label);
+                if !raw.is_empty() && !names.iter().any(|n| n.eq_ignore_ascii_case(raw)) {
+                    names.push(raw.to_string());
+                }
+            }
+        }
+        names
+            .into_iter()
+            .map(|name| {
+                let count = self
+                    .selected_resources
+                    .iter()
+                    .filter(|r| crate::providers::addons::release_matches_addon(r, &name))
+                    .count();
+                crate::providers::addons::AddonStreamStatus {
+                    name,
+                    state: if count > 0 {
+                        crate::providers::addons::AddonStreamState::Found(count)
+                    } else {
+                        crate::providers::addons::AddonStreamState::Empty
+                    },
+                }
+            })
+            .collect()
+    }
+
+    pub fn visible_resources(&self) -> Vec<&Release> {
+        match &self.addon_stream_filter {
+            Some(addon_name) => self
+                .selected_resources
+                .iter()
+                .filter(|r| crate::providers::addons::release_matches_addon(r, addon_name))
+                .collect(),
+            None => self.selected_resources.iter().collect(),
+        }
+    }
+
+    pub fn set_addon_filter(&mut self, filter: Option<String>) {
+        self.addon_stream_filter = filter;
+        let visible_len = self.visible_resources().len();
+        self.resource_list_state
+            .select(if visible_len == 0 { None } else { Some(0) });
+    }
+
+    pub fn cycle_addon_filter(&mut self, forward: bool) {
+        let tabs = self.addon_filter_tabs();
+        if tabs.is_empty() {
+            return;
+        }
+        let mut options: Vec<Option<String>> = Vec::with_capacity(tabs.len() + 1);
+        options.push(None);
+        for tab in tabs {
+            options.push(Some(tab.name));
+        }
+        let current_idx = self
+            .addon_stream_filter
+            .as_deref()
+            .and_then(|cur| {
+                options.iter().position(|opt| {
+                    opt.as_deref()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(cur))
+                })
+            })
+            .unwrap_or(0);
+        let next_idx = if forward {
+            (current_idx + 1) % options.len()
+        } else {
+            (current_idx + options.len() - 1) % options.len()
+        };
+        self.set_addon_filter(options[next_idx].clone());
     }
 
     pub fn favorites_available(&self) -> bool {
@@ -1506,6 +1661,39 @@ mod tests {
     }
 
     #[test]
+    fn test_sticky_notification_does_not_expire_or_get_evicted() {
+        use crate::tui::overlay::NotificationKind::Info;
+        let mut state = AppState::default();
+        state.notify_sticky(Info, "Torrent running", "Finding peers...");
+
+        // Long past its normal lifetime, it is still there.
+        state.notifications[0].expires_at =
+            std::time::Instant::now() - std::time::Duration::from_secs(600);
+        state.expire_notifications();
+        assert!(state.has_sticky_notification("Torrent running"));
+
+        // Other notifications come and go around it.
+        for i in 0..6 {
+            state.notify(Info, format!("Note {i}"), "text");
+        }
+        assert!(state.has_sticky_notification("Torrent running"));
+        assert!(state.notifications.len() <= 3);
+
+        // Updating keeps a single card and swaps the text.
+        state.notify_sticky(Info, "Torrent running", "12 peers");
+        let cards: Vec<_> = state
+            .notifications
+            .iter()
+            .filter(|n| n.title == "Torrent running")
+            .collect();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].message, "12 peers");
+
+        state.dismiss_notification("Torrent running");
+        assert!(!state.has_sticky_notification("Torrent running"));
+    }
+
+    #[test]
     fn test_notify_replaces_same_category_in_place() {
         let mut state = AppState::default();
         state.notify(
@@ -1608,5 +1796,31 @@ mod tests {
         assert!(state.failed_posters.is_empty());
         assert!(state.poster_image.is_none());
         assert!(state.poster_protocol.is_none());
+    }
+
+    #[test]
+    fn addon_tabs_are_ordered_by_stream_count() {
+        use crate::providers::addons::{AddonStreamState, AddonStreamStatus};
+        let status = |name: &str, state| AddonStreamStatus {
+            name: name.to_string(),
+            state,
+        };
+        let state = AppState {
+            addon_stream_statuses: vec![
+                status("Broken", AddonStreamState::Failed("timeout".to_string())),
+                status("Empty", AddonStreamState::Empty),
+                status("Small", AddonStreamState::Found(1)),
+                status("Slow", AddonStreamState::Loading),
+                status("Big", AddonStreamState::Found(6)),
+                status("Mid", AddonStreamState::Found(2)),
+            ],
+            ..Default::default()
+        };
+        let names: Vec<String> = state
+            .addon_filter_tabs()
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert_eq!(names, ["Big", "Mid", "Small", "Slow", "Empty", "Broken"]);
     }
 }

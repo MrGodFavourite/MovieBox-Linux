@@ -212,6 +212,8 @@ impl App {
         self.state.active_subject_id = None;
         self.state.selected_details = None;
         self.state.selected_resources.clear();
+        self.state.addon_stream_statuses.clear();
+        self.state.addon_stream_filter = None;
         self.state.is_loading = true;
         self.state.has_search_settled = false;
         self.state.search_error = None;
@@ -242,6 +244,8 @@ impl App {
         self.state.active_subject_id = None;
         self.state.selected_details = None;
         self.state.selected_resources.clear();
+        self.state.addon_stream_statuses.clear();
+        self.state.addon_stream_filter = None;
         self.state.is_loading = true;
         self.state.has_search_settled = false;
         self.state.search_error = None;
@@ -378,7 +382,9 @@ impl App {
     ) {
         self.request_tasks.cancel_details();
         let request_id = self.state.active_details_request;
-        if !force_refresh {
+        // Addon metadata changes (new seasons) must not be pinned in memory for
+        // the whole session; the short-lived disk cache decides freshness.
+        if !force_refresh && context.provider != ProviderKind::Addons {
             if let Some(cached) = self.state.preview_cache.get(&id).cloned() {
                 self.action_sender
                     .send(Action::DetailsSuccess(
