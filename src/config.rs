@@ -344,7 +344,8 @@ pub fn load_addons() -> Vec<InstalledAddon> {
                 }
             }
         } else {
-            Vec::new()
+            // First run: seed with the bundled addon list.
+            InstalledAddon::bundled_defaults()
         }
     } else {
         Vec::new()
@@ -358,6 +359,9 @@ pub fn load_addons() -> Vec<InstalledAddon> {
             if a.is_core() {
                 a.enabled = true;
             }
+        }
+        if addons_path().is_some_and(|p| !p.exists()) {
+            save_addons(&list);
         }
     }
     list

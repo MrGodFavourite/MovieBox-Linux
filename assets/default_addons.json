@@ -1,0 +1,312 @@
+[
+  {
+    "manifest_url": "https://v3-cinemeta.strem.io/manifest.json",
+    "name": "Cinemeta",
+    "version": "3.0.14",
+    "description": "Official Catalog and Metadata",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": false,
+    "id_prefixes": [
+      "tt"
+    ],
+    "types": [
+      "movie",
+      "series"
+    ]
+  },
+  {
+    "manifest_url": "https://hdhub.thevolecitor.qzz.io/eyJ0b3Jib3giOiJ1bnNldCIsInF1YWxpdGllcyI6IjIxNjBwLDEwODBwLDcyMHAiLCJzb3J0IjoiZGVzYyJ9/manifest.json",
+    "name": "HdHub",
+    "version": "1.0.7",
+    "description": "Watch movies and series from HdHub.",
+    "enabled": false,
+    "provides_catalog": true,
+    "provides_meta": false,
+    "provides_stream": true,
+    "id_prefixes": [
+      "tt",
+      "tmdb:",
+      "kitsu:"
+    ],
+    "types": [
+      "movie",
+      "series",
+      "HdHub"
+    ]
+  },
+  {
+    "manifest_url": "https://flixnest.app/flix-streams/manifest.json",
+    "name": "Flix-Streams",
+    "version": "1.1.25",
+    "description": "Movies, series, anime, live TV, sports, 4K/REMUX sources, media libraries, and built-in subtitles in one Stremio addon.",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [
+      "tt",
+      "tmdb",
+      "aniways",
+      "kitsu",
+      "kisskh"
+    ],
+    "types": [
+      "movie",
+      "series",
+      "anime",
+      "tv"
+    ]
+  },
+  {
+    "manifest_url": "https://free.flixnest.app/manifest.json",
+    "name": "Flix-Streams Free",
+    "version": "1.0.0",
+    "description": "Free Flix-Streams addon with HDHub, HDHub4u, Dailymotion, and DLStreams Live TV/Sports.",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [
+      "tt",
+      "tmdb",
+      "essential",
+      "dlstreams"
+    ],
+    "types": [
+      "movie",
+      "series",
+      "tv"
+    ]
+  },
+  {
+    "manifest_url": "https://cinema.debrid.in/manifest.json",
+    "name": "Absolute Cinema",
+    "version": "1.14.2",
+    "description": "Movies, shows, anime and live TV in one addon. Streams from 17 torrent sources through 13 debrid services with P2P fallback, plus TMDB, AniList and MAL catalogs, Asian drama, Bollywood and South Asian rows, 3D movies, multi-source subtitles and smart filters.\n\nJoin the Discord for help and requests, and support the project on Ko-fi.",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [],
+    "types": [
+      "movie",
+      "series",
+      "anime",
+      "tv"
+    ]
+  },
+  {
+    "manifest_url": "https://pengu.uk/%7B%22auth_token%22%3A%22lNpKodVa9aDywWWBUgODW2OTkimUs0pnecVXWAhzfpU%22%7D/manifest.json",
+    "name": "PenguPlay",
+    "version": "1.4.0",
+    "description": "Stream movies and series in Stremio with configurable provider and quality filters.",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [],
+    "types": [
+      "movie",
+      "series",
+      "tv"
+    ]
+  },
+  {
+    "manifest_url": "https://addon.notorrent2.workers.dev/manifest.json",
+    "name": "NoTorrent",
+    "version": "3.0.0",
+    "description": "All TV shows from Netflix, Disney+, Prime Video, Apple TV+, Paramount+, HBO Max, Crunchyroll, and over 25K movies in English & Spanish.",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": false,
+    "provides_stream": true,
+    "id_prefixes": [
+      "tmdb_",
+      "tt"
+    ],
+    "types": [
+      "series",
+      "movie"
+    ]
+  },
+  {
+    "manifest_url": "https://torrentio.strem.fun/manifest.json",
+    "name": "Torrentio",
+    "version": "0.0.15",
+    "description": "Provides torrent streams from scraped torrent providers. Currently supports YTS(+), EZTV(+), RARBG(+), 1337x(+), EXT(+), ThePirateBay(+), KickassTorrents(+), TorrentGalaxy(+), MagnetDL(+), HorribleSubs(+), NyaaSi(+), TokyoTosho(+), AniDex(+), nekoBT(+), Rutor(+), Rutracker(+), Comando(+), BluDV(+), MicoLeaoDublado(+), Torrent9(+), ilCorSaRoNeRo(+), MejorTorrent(+), Wolfmax4k(+), Cinecalidad(+), BestTorrents(+). To configure providers, RealDebrid/Premiumize/AllDebrid/DebridLink/EasyDebrid/Offcloud/TorBox/Put.io/HighWay support and other settings visit https://torrentio.strem.fun",
+    "enabled": true,
+    "provides_catalog": false,
+    "provides_meta": false,
+    "provides_stream": true,
+    "id_prefixes": [],
+    "types": [
+      "movie",
+      "series",
+      "anime",
+      "other"
+    ]
+  },
+  {
+    "manifest_url": "https://muvibox.znzcloud.my.id/manifest.json",
+    "name": "Muvibox",
+    "version": "2.4.8",
+    "description": "Movies, Series, Anime streams and substitles from Moviebox",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [
+      "mb:",
+      "tt"
+    ],
+    "types": [
+      "movie",
+      "series"
+    ]
+  },
+  {
+    "manifest_url": "https://hd.plavio.site/manifest.json",
+    "name": "PlavioHD",
+    "version": "1.9.273",
+    "description": "Built for Plavio Media — works with Plavio and any other app that supports Stremio addons. HD movies, series and live sports over direct HTTPS, no torrents.",
+    "enabled": true,
+    "provides_catalog": false,
+    "provides_meta": false,
+    "provides_stream": true,
+    "id_prefixes": [
+      "tmdb:",
+      "tt"
+    ],
+    "types": [
+      "movie",
+      "series"
+    ]
+  },
+  {
+    "manifest_url": "https://manifest.desitvhub.eu.org/manifest.json",
+    "name": "DesiFlix",
+    "version": "2.0.0",
+    "description": "Indian Movies, Web Series and Daily Soaps in 3 catalogs. Movies and Web Series: sort by Top Rated / New Releases or filter by language and genre from the genre dropdown. Daily Soaps: every provider merged, filter by language. Self-hosted, ad-free.",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [
+      "dsx:",
+      "tt",
+      "tmdb:"
+    ],
+    "types": [
+      "series",
+      "movie"
+    ]
+  },
+  {
+    "manifest_url": "https://cncverse.dpdns.org/manifest.json",
+    "name": "CNCVerse Bridge",
+    "version": "2.127.29",
+    "description": "Cloudstream plugin bridge for Stremio — Developed by NivinCNC",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [
+      "cnc:",
+      "tt",
+      "tmdb:",
+      "tvdb:",
+      "mal:",
+      "kitsu:",
+      "tvmaze:",
+      "anilist:",
+      "anidb:"
+    ],
+    "types": [
+      "movie",
+      "series",
+      "other",
+      "tv"
+    ]
+  },
+  {
+    "manifest_url": "https://pipe.boringways.workers.dev/manifest.json",
+    "name": "Pipe",
+    "version": "2.0.0",
+    "description": "All your streams in one pipe.",
+    "enabled": true,
+    "provides_catalog": false,
+    "provides_meta": false,
+    "provides_stream": true,
+    "id_prefixes": [
+      "tt",
+      "kitsu"
+    ],
+    "types": [
+      "movie",
+      "series",
+      "anime"
+    ]
+  },
+  {
+    "manifest_url": "https://yastream.tamthai.de/manifest.json",
+    "name": "yastream",
+    "version": "0.11.5",
+    "description": "Yet Another Stream. Stream asian dramas, series and movies directly with multiple providers. Support catalogs with country selection. Powered by TMDB and TVDB for metadata",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": true,
+    "id_prefixes": [
+      "tt",
+      "tmdb",
+      "tvdb",
+      "idrama",
+      "kisskh",
+      "onetouchtv"
+    ],
+    "types": [
+      "movie",
+      "series"
+    ]
+  },
+  {
+    "manifest_url": "https://aiometadata.elfhosted.com/stremio/d96c3d7e-45b9-48db-b5c7-4d205984a04a/manifest.json",
+    "name": "AIOMetadata  | ElfHosted",
+    "version": "4.1.0",
+    "description": "A metadata addon for power users. AIOMetadata uses TMDB, TVDB, TVMaze, MyAnimeList, IMDB and Fanart.tv to provide accurate data for movies, series, and anime. You choose the source.",
+    "enabled": true,
+    "provides_catalog": true,
+    "provides_meta": true,
+    "provides_stream": false,
+    "id_prefixes": [
+      "tmdb:",
+      "tt",
+      "tvdb:",
+      "mal:",
+      "tvmaze:",
+      "kitsu:",
+      "anidb:",
+      "anilist:",
+      "tvdbc:",
+      "upnext_",
+      "unwatched_",
+      "mdblist_upnext_",
+      "pmdb_resume_",
+      "simkl_upnext_",
+      "aiom.error.",
+      "aiom.collection:"
+    ],
+    "types": [
+      "movie",
+      "series",
+      "anime.movie",
+      "anime.series",
+      "anime",
+      "Trakt",
+      "collection",
+      "person"
+    ]
+  }
+]

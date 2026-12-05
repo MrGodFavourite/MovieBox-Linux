@@ -494,6 +494,16 @@ impl InstalledAddon {
         }
     }
 
+    /// Addons shipped with the app, used to seed a fresh install that has no
+    /// `addons_config.json` yet. Edit `assets/default_addons.json` to change them.
+    pub fn bundled_defaults() -> Vec<Self> {
+        const RAW: &str = include_str!("../../../assets/default_addons.json");
+        serde_json::from_str(RAW).unwrap_or_else(|e| {
+            log::warn!("bundled default addons are invalid: {e}");
+            Vec::new()
+        })
+    }
+
     pub fn is_core(&self) -> bool {
         self.name.eq_ignore_ascii_case("cinemeta")
             || self.manifest_url.to_lowercase().contains("cinemeta")

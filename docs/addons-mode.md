@@ -57,6 +57,10 @@ Nuvio plugin repositories (a `manifest.json` with a `scrapers` list, a bare GitH
 - Plugin code runs on your computer. Only add repositories you trust.
 - A scraper that fails is named in the status line with the reason, for example `Node.js not found`.
 
+## Bundled default addons
+
+On first run (when no `addons_config.json` exists) the app seeds the addon list from `assets/default_addons.json`, which is compiled into the binary. Edit that file to change the defaults. Existing configs are never overwritten.
+
 ## Storage
 
 Installed addons are saved to `addons_config.json` in your configuration directory:
