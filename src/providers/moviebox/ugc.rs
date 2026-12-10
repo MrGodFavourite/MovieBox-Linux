@@ -82,7 +82,10 @@ pub async fn fill_missing_links(
     filled
 }
 
-async fn upload_of(client: &MovieBoxClient, subject_id: &str) -> Result<Option<Value>, ScraperError> {
+async fn upload_of(
+    client: &MovieBoxClient,
+    subject_id: &str,
+) -> Result<Option<Value>, ScraperError> {
     if let Some(known) = client.cached_ugc_upload(subject_id) {
         return Ok(Some(known));
     }

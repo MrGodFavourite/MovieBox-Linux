@@ -522,13 +522,12 @@ fn extract_episode_rows(
     };
     list.iter()
         .filter(|row| {
-            let se_matches =
-                row_u64(row, "se").is_none_or(|se| se as usize == season) || (season == 0 && episode == 0);
-            let ep_matches =
-                row_u64(row, "ep").is_none_or(|ep| ep as usize == episode) || (season == 0 && episode == 0);
-            let res_matches = expected_resolution.is_none_or(|res| {
-                row_u64(row, "resolution").is_some_and(|r| r as u32 == res)
-            });
+            let se_matches = row_u64(row, "se").is_none_or(|se| se as usize == season)
+                || (season == 0 && episode == 0);
+            let ep_matches = row_u64(row, "ep").is_none_or(|ep| ep as usize == episode)
+                || (season == 0 && episode == 0);
+            let res_matches = expected_resolution
+                .is_none_or(|res| row_u64(row, "resolution").is_some_and(|r| r as u32 == res));
             se_matches && ep_matches && res_matches
         })
         .cloned()
@@ -537,10 +536,7 @@ fn extract_episode_rows(
 
 fn missing_collection_resolutions(payload: &Value, existing_rows: &[Value]) -> Vec<u32> {
     let data = payload.get("data").unwrap_or(payload);
-    let Some(cols) = data
-        .get("collectionResolutions")
-        .and_then(Value::as_array)
-    else {
+    let Some(cols) = data.get("collectionResolutions").and_then(Value::as_array) else {
         return Vec::new();
     };
     let present: std::collections::HashSet<u32> = existing_rows
@@ -580,10 +576,8 @@ fn filter_limited_play_info_releases(
     };
 
     if has_longer_direct {
-        play_info_releases.retain(|rel| {
-            !rel.direct_url()
-                .is_some_and(adapt::is_preview_stream_url)
-        });
+        play_info_releases
+            .retain(|rel| !rel.direct_url().is_some_and(adapt::is_preview_stream_url));
     }
 
     if let Some(low_height) = low_stream_height {
@@ -593,10 +587,8 @@ fn filter_limited_play_info_releases(
             .chain(detector_releases.iter())
             .any(|rel| !rel.mirrors.is_empty() && rel.resolution_u64() > low_height);
         if has_taller_direct {
-            play_info_releases.retain(|rel| {
-                !rel.direct_url()
-                    .is_some_and(adapt::is_low_tier_stream_url)
-            });
+            play_info_releases
+                .retain(|rel| !rel.direct_url().is_some_and(adapt::is_low_tier_stream_url));
         }
     }
 }
@@ -606,7 +598,9 @@ fn sort_releases(releases: &mut [Release]) {
         let left_preview = left.direct_url().is_some_and(adapt::is_preview_stream_url);
         let right_preview = right.direct_url().is_some_and(adapt::is_preview_stream_url);
         let left_low = left.direct_url().is_some_and(adapt::is_low_tier_stream_url);
-        let right_low = right.direct_url().is_some_and(adapt::is_low_tier_stream_url);
+        let right_low = right
+            .direct_url()
+            .is_some_and(adapt::is_low_tier_stream_url);
         left_preview
             .cmp(&right_preview)
             .then_with(|| left_low.cmp(&right_low))
@@ -756,7 +750,10 @@ mod tests {
             ]
         });
         let rows = extract_episode_rows(&payload, 1, 1, None);
-        assert_eq!(missing_collection_resolutions(&payload, &rows), vec![720, 1080]);
+        assert_eq!(
+            missing_collection_resolutions(&payload, &rows),
+            vec![720, 1080]
+        );
     }
 
     #[test]
@@ -788,13 +785,7 @@ mod tests {
             Some(3600),
         )];
 
-        filter_limited_play_info_releases(
-            &mut play_info,
-            Some(120),
-            Some(360),
-            &recovered,
-            &[],
-        );
+        filter_limited_play_info_releases(&mut play_info, Some(120), Some(360), &recovered, &[]);
         assert!(play_info.is_empty());
     }
 

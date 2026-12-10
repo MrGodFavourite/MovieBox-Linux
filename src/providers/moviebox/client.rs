@@ -557,10 +557,7 @@ impl MovieBoxClient {
 
             if !lists_resource_links(path_and_query) || !are_links_withheld(path_and_query, &data) {
                 if !withheld.is_empty() {
-                    let mut profiles = self
-                        .link_profiles
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
+                    let mut profiles = self.link_profiles.lock().unwrap_or_else(|e| e.into_inner());
                     let changed = profiles.preferred() != *profile;
                     profiles.record_links(*profile, &withheld, Instant::now());
                     if changed {
@@ -619,9 +616,7 @@ impl MovieBoxClient {
                 .filter(|&host| {
                     is_aoneroom_host(host)
                         && host != initial_host
-                        && retry_map
-                            .get(host)
-                            .is_none_or(|&retry_at| now >= retry_at)
+                        && retry_map.get(host).is_none_or(|&retry_at| now >= retry_at)
                 })
                 .collect()
         };
@@ -864,12 +859,11 @@ impl MovieBoxClient {
                             self.region_blocked.store(true, Ordering::Relaxed);
 
                             if !effective_overrides.location_withheld {
-                                let retry_overrides =
-                                    RequestHeaderOverrides::for_location_withheld(
-                                        path_and_query,
-                                        self.preferred_link_profile(),
-                                        self.country_host_octet,
-                                    );
+                                let retry_overrides = RequestHeaderOverrides::for_location_withheld(
+                                    path_and_query,
+                                    self.preferred_link_profile(),
+                                    self.country_host_octet,
+                                );
                                 if let Ok(retry_resp) = self
                                     .send_single_host(
                                         method,
@@ -1084,8 +1078,7 @@ fn has_cloudfront_policy(data: &Value) -> bool {
             .get("signCookie")
             .and_then(Value::as_str)
             .unwrap_or("");
-        cookie.contains("CloudFront-Policy=")
-            && resolve_dash_manifest_from_policy(cookie).is_some()
+        cookie.contains("CloudFront-Policy=") && resolve_dash_manifest_from_policy(cookie).is_some()
     })
 }
 

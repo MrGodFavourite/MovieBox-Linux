@@ -231,8 +231,7 @@ pub fn build_signed_headers_with_options(
     let signature =
         generate_x_tr_signature(method, Some(accept), Some(content_type), url, body, ts);
     let build_tag = generate_x_client_build(ts);
-    let client_info =
-        client_info_with_overrides(client_info, &build_tag, options.withhold_carrier);
+    let client_info = client_info_with_overrides(client_info, &build_tag, options.withhold_carrier);
 
     let mut headers = reqwest::header::HeaderMap::new();
 
@@ -525,9 +524,7 @@ mod tests {
         );
 
         assert_eq!(
-            headers
-                .get("x-forwarded-for")
-                .and_then(|v| v.to_str().ok()),
+            headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()),
             Some("unknown")
         );
         assert_eq!(
