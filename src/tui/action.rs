@@ -23,6 +23,7 @@ pub enum Action {
     AddonToggleEnabled(usize),
     AddonRemove(usize),
     AddonInputToggle(bool),
+    AddonsRefreshed(Vec<crate::providers::addons::models::InstalledAddon>),
     Search {
         query: String,
         force_refresh: bool,

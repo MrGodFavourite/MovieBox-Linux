@@ -51,17 +51,46 @@ impl Provider for AddonClient {
         }
 
         let mut combined = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         for addon in catalog_addons {
-            let base_url = Self::base_addon_url(&addon.manifest_url);
-            let (movies_res, series_res) = tokio::join!(
-                self.fetch_catalog_search(&base_url, "movie", "top", query),
-                self.fetch_catalog_search(&base_url, "series", "top", query),
-            );
-            if let Ok(movies) = movies_res {
-                combined.extend(movies);
+            if std::time::Instant::now() > deadline {
+                break;
             }
-            if let Ok(series) = series_res {
-                combined.extend(series);
+            let base_url = Self::base_addon_url(&addon.manifest_url);
+            let combos: Vec<(String, String)> = if addon.catalogs.is_empty() {
+                vec![
+                    ("movie".to_string(), "top".to_string()),
+                    ("series".to_string(), "top".to_string()),
+                ]
+            } else {
+                addon
+                    .catalogs
+                    .iter()
+                    .map(|c| (c.r#type.clone(), c.id.clone()))
+                    .collect()
+            };
+            let futs: Vec<_> = combos
+                .iter()
+                .map(|(t, id)| {
+                    let this = self.clone();
+                    let base_url = base_url.clone();
+                    let t = t.clone();
+                    let id = id.clone();
+                    let query = query.to_string();
+                    async move { this.fetch_catalog_search(&base_url, &t, &id, &query).await }
+                })
+                .collect();
+            {
+                use futures::StreamExt;
+                let mut stream = futures::stream::iter(futs).buffer_unordered(6);
+                while let Some(metas) = stream.next().await {
+                    if std::time::Instant::now() > deadline {
+                        break;
+                    }
+                    if let Ok(metas) = metas {
+                        combined.extend(metas);
+                    }
+                }
             }
             if !combined.is_empty() {
                 break;

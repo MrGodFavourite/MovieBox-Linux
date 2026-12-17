@@ -297,6 +297,7 @@ fn test_installed_addon_cinemeta_protection() {
         provides_stream: true,
         id_prefixes: vec!["tt".to_string()],
         types: vec!["movie".to_string(), "series".to_string()],
+        catalogs: Vec::new(),
     };
     assert!(!community_addon.is_core());
 }

@@ -927,6 +927,39 @@ impl App {
                 self.toggle_provider(provider);
             }
 
+            Action::AddonsRefreshed(refreshed) => {
+                let fresh_by_url: std::collections::HashMap<
+                    &str,
+                    &crate::providers::addons::models::InstalledAddon,
+                > = refreshed
+                    .iter()
+                    .map(|a| (a.manifest_url.as_str(), a))
+                    .collect();
+                let mut merged = self.state.installed_addons.clone();
+                let mut changed = false;
+                for addon in &mut merged {
+                    if let Some(fresh) = fresh_by_url.get(addon.manifest_url.as_str()) {
+                        let before = addon.clone();
+                        addon.name = fresh.name.clone();
+                        addon.version = fresh.version.clone();
+                        addon.description = fresh.description.clone();
+                        addon.provides_catalog = fresh.provides_catalog;
+                        addon.provides_meta = fresh.provides_meta;
+                        addon.provides_stream = fresh.provides_stream;
+                        addon.id_prefixes = fresh.id_prefixes.clone();
+                        addon.types = fresh.types.clone();
+                        addon.catalogs = fresh.catalogs.clone();
+                        if *addon != before {
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
+                    self.state.installed_addons = merged;
+                    self.save_installed_addons();
+                }
+            }
+
             Action::CheckBdixNetwork => {
                 let sender = self.action_sender.clone();
                 tokio::spawn(async move {

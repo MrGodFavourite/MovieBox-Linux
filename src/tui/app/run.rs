@@ -35,6 +35,31 @@ impl App {
             });
         }
 
+        if !self.state.installed_addons.is_empty() {
+            let installed = self.state.installed_addons.clone();
+            let sender = self.action_sender.clone();
+            tokio::spawn(async move {
+                let client = crate::providers::addons::AddonClient::new();
+                let mut refreshed = installed.clone();
+                let mut changed = false;
+                for addon in &mut refreshed {
+                    if crate::providers::addons::nuvio::is_nuvio_addon(addon) {
+                        continue;
+                    }
+                    if let Ok(manifest) = client.fetch_manifest(&addon.manifest_url).await {
+                        let before = addon.clone();
+                        addon.refresh_from_manifest(&manifest);
+                        if *addon != before {
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
+                    sender.send(Action::AddonsRefreshed(refreshed)).ok();
+                }
+            });
+        }
+
         if !self.state.bdix_probed {
             self.action_sender.send(Action::CheckBdixNetwork).ok();
         }
@@ -407,6 +432,7 @@ impl App {
             | Action::SettingsActivateRow
             | Action::SettingsResetDownloadDir
             | Action::ToggleProvider(..)
+            | Action::AddonsRefreshed(..)
             | Action::CheckBdixNetwork
             | Action::BdixProbeResult { .. } => {
                 self.handle_system(action).await;

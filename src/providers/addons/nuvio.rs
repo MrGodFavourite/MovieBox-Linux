@@ -270,6 +270,7 @@ pub fn installed_from_scraper(repo_base: &str, scraper: &NuvioScraper) -> Instal
         provides_stream: true,
         id_prefixes: vec!["tt".to_string()],
         types: scraper.types.clone(),
+        catalogs: Vec::new(),
     }
 }
 

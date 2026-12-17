@@ -406,9 +406,10 @@ pub fn invalidate_provider_details_cache(provider: ProviderKind, subject_id: &st
 
 pub fn get_provider_search_path(provider: ProviderKind, query: &str, page: usize) -> PathBuf {
     let mut path = get_provider_cache_dir(provider, "search");
-    let hashed = md5_hex(query);
+    let normalized = query.trim().to_lowercase();
+    let hashed = md5_hex(&normalized);
     if provider == ProviderKind::Addons {
-        path.push(format!("v3_{hashed}_{page}.cache"));
+        path.push(format!("v4_{hashed}_{page}.cache"));
     } else {
         path.push(format!("{hashed}_{page}.cache"));
     }
