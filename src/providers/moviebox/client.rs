@@ -1281,15 +1281,24 @@ mod tests {
     #[test]
     fn test_build_host_url_and_bff_prefix_toggle() {
         assert_eq!(
-            build_host_url("https://apig.inmoviebox.com", "/wefeed-mobile-bff/subject-api/get?subjectId=1"),
+            build_host_url(
+                "https://apig.inmoviebox.com",
+                "/wefeed-mobile-bff/subject-api/get?subjectId=1"
+            ),
             "https://apig.inmoviebox.com/wefeed-mobile-bff/subject-api/get?subjectId=1&host=apig.inmoviebox.com"
         );
         assert_eq!(
-            build_host_url("https://api6.aoneroom.com", "/wefeed-mobile-bff/user-api/visitor-login"),
+            build_host_url(
+                "https://api6.aoneroom.com",
+                "/wefeed-mobile-bff/user-api/visitor-login"
+            ),
             "https://api6.aoneroom.com/wefeed-mobile-bff/user-api/visitor-login?host=api6.aoneroom.com"
         );
         assert_eq!(
-            build_host_url("https://api6.aoneroom.com", "/wefeed-mobile-bff/tab-operating?host=custom.host&tabId=1"),
+            build_host_url(
+                "https://api6.aoneroom.com",
+                "/wefeed-mobile-bff/tab-operating?host=custom.host&tabId=1"
+            ),
             "https://api6.aoneroom.com/wefeed-mobile-bff/tab-operating?host=custom.host&tabId=1"
         );
 

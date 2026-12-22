@@ -1327,7 +1327,8 @@ mod tests {
 
     #[test]
     fn test_moviebox_play_info_v1_stream_list_and_data_level_cookie() {
-        let policy_json = r#"{"Statement":[{"Resource":"https://sacdn.example.com/dash/legacy_1/*"}]}"#;
+        let policy_json =
+            r#"{"Statement":[{"Resource":"https://sacdn.example.com/dash/legacy_1/*"}]}"#;
         let b64 = base64::engine::general_purpose::STANDARD.encode(policy_json.as_bytes());
         let cookie = format!("CloudFront-Policy={b64};CloudFront-Signature=xyz;");
 
