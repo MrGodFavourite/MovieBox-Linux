@@ -1,3 +1,4 @@
+use crate::providers::moviebox::adapt::is_deprecation_notice_url;
 use crate::providers::moviebox::client::{MovieBoxClient, ScraperError};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -250,6 +251,7 @@ fn fill_from(row: &mut Value, upload: &Value) -> bool {
         if res_height == Some(resolution)
             && res_size == Some(size)
             && let (Some(id), Some(url)) = (id, url)
+            && !is_deprecation_notice_url(&url)
         {
             if let Some(obj) = row.as_object_mut() {
                 obj.insert("resourceId".to_string(), Value::String(id));
@@ -380,5 +382,29 @@ mod tests {
         assert!(fill_from(&mut row, &upload));
         assert_eq!(row["resourceId"], "res_1080");
         assert_eq!(row["resourceLink"], "https://cdn.example.com/1080.mp4");
+    }
+
+    #[test]
+    fn test_fill_from_skips_deprecation_notice_url() {
+        let mut row = json!({
+            "resourceId": "",
+            "resourceLink": "",
+            "resolution": 1080,
+            "size": "1500000000"
+        });
+        let upload = json!({
+            "epTitle": "S1EP3",
+            "resources": [
+                {
+                    "id": "res_notice",
+                    "resolutions": 1080,
+                    "size": 1500000000,
+                    "url": "https://macdn.aoneroom.com/other/2026/10/10/upgrade.mp4"
+                }
+            ]
+        });
+
+        assert!(!fill_from(&mut row, &upload));
+        assert_eq!(row["resourceLink"], "");
     }
 }

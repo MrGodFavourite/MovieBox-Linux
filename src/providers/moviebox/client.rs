@@ -1,4 +1,4 @@
-use crate::providers::moviebox::adapt::resolve_dash_manifest_from_policy;
+use crate::providers::moviebox::adapt::{extract_streams_array, resolve_dash_manifest_from_policy};
 use crate::providers::moviebox::crypto::{
     BD_IP_PREFIX, DE_IP_PREFIX, ES_IP_PREFIX, NL_IP_PREFIX, SignedHeaderOptions,
     WITHHELD_FORWARDED_FOR, build_signed_headers_with_options, random_host_octet,
@@ -7,7 +7,7 @@ use crate::providers::moviebox::session::{
     MovieBoxSession, clear_persisted_session, load_persisted_session, save_session,
 };
 use reqwest::Response;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 const HOST_POOL: &[&str] = &[
+    "https://apig.inmoviebox.com",
     "https://api6.aoneroom.com",
     "https://api5.aoneroom.com",
     "https://api4.aoneroom.com",
@@ -30,6 +31,7 @@ const GATED_COOLDOWN: Duration = Duration::from_secs(10 * 60);
 const CLOUDFRONT_RACE_BUDGET: Duration = Duration::from_secs(5);
 const CLOUDFRONT_HOST_COOLDOWN: Duration = Duration::from_secs(10 * 60);
 const UGC_SUBJECT_CACHE_CAPACITY: usize = 64;
+const BFF_PREFIX: &str = "/wefeed-mobile-bff";
 
 #[derive(thiserror::Error, Debug)]
 pub enum ScraperError {
@@ -313,26 +315,54 @@ impl MovieBoxClient {
         let path = "/wefeed-mobile-bff/user-api/visitor-login";
         let body_str = "{}";
         let overrides = self.non_stream_header_overrides(path);
-        let (val, _) = self
+        match self
             .request_hosts_with_options("POST", path, Some(body_str), None, &overrides)
-            .await?;
+            .await
+        {
+            Ok((val, _)) => {
+                if let Some(token) = val
+                    .get("token")
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.trim().is_empty())
+                {
+                    let explicit_uid = val.get("uid").or_else(|| val.get("userId")).and_then(|v| {
+                        v.as_str()
+                            .map(str::to_string)
+                            .or_else(|| v.as_i64().map(|n| n.to_string()))
+                            .or_else(|| v.as_u64().map(|n| n.to_string()))
+                    });
+                    return Ok(MovieBoxSession::from_token_and_payload(
+                        token.to_string(),
+                        explicit_uid,
+                    ));
+                }
+            }
+            Err(error) => {
+                log::warn!(
+                    "moviebox: visitor-login failed ({error}), trying tab-operating x-user fallback"
+                );
+            }
+        }
 
-        let token = val
-            .get("token")
-            .and_then(|t| t.as_str())
-            .filter(|t| !t.trim().is_empty())
-            .ok_or(ScraperError::MissingToken)?;
+        // Fallback: ping tab-operating to extract guest credentials from the x-user response header.
+        let probe_path = "/wefeed-mobile-bff/tab-operating?page=1&pageSize=24&tabId=1";
+        let probe_overrides = self.non_stream_header_overrides(probe_path);
+        let _ = self
+            .request_hosts_with_options("GET", probe_path, None, None, &probe_overrides)
+            .await;
 
-        let explicit_uid = val.get("uid").or_else(|| val.get("userId")).and_then(|v| {
-            v.as_str()
-                .map(|s| s.to_string())
-                .or_else(|| v.as_i64().map(|n| n.to_string()))
-        });
+        if let Some(session) = self
+            .session
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|s| s.is_valid())
+            .cloned()
+        {
+            return Ok(session);
+        }
 
-        Ok(MovieBoxSession::from_token_and_payload(
-            token.to_string(),
-            explicit_uid,
-        ))
+        Err(ScraperError::MissingToken)
     }
 
     pub fn invalidate_session(&self) {
@@ -341,7 +371,7 @@ impl MovieBoxClient {
         clear_persisted_session();
     }
 
-    async fn absorb_x_user(&self, headers: &reqwest::header::HeaderMap) {
+    fn absorb_x_user(&self, headers: &reqwest::header::HeaderMap) {
         let Some(x_user_val) = headers.get("x-user") else {
             return;
         };
@@ -351,17 +381,18 @@ impl MovieBoxClient {
         let Ok(json): Result<Value, _> = serde_json::from_str(x_user_str) else {
             return;
         };
-        let Some(token) = json.get("token").and_then(|t| t.as_str()) else {
+        let Some(token) = json.get("token").and_then(Value::as_str) else {
             return;
         };
-        if !token.is_empty() {
+        if !token.trim().is_empty() {
             let uid = json
                 .get("uid")
                 .or_else(|| json.get("userId"))
                 .and_then(|v| {
                     v.as_str()
-                        .map(|s| s.to_string())
+                        .map(str::to_string)
                         .or_else(|| v.as_i64().map(|n| n.to_string()))
+                        .or_else(|| v.as_u64().map(|n| n.to_string()))
                 });
             let session = MovieBoxSession::from_token_and_payload(token.to_string(), uid);
             let mut write_guard = self.session.write().unwrap_or_else(|e| e.into_inner());
@@ -697,7 +728,7 @@ impl MovieBoxClient {
         profile: LinkProfile,
         started: Instant,
     ) -> Option<Value> {
-        let url = format!("{host}{path_and_query}");
+        let url = build_host_url(host, path_and_query);
         let overrides = RequestHeaderOverrides::for_location_withheld(
             path_and_query,
             profile,
@@ -732,7 +763,7 @@ impl MovieBoxClient {
             }
         };
 
-        self.absorb_x_user(resp.headers()).await;
+        self.absorb_x_user(resp.headers());
         if !resp.status().is_success() {
             log::warn!(
                 "moviebox: play-info race on {host} returned HTTP {}",
@@ -820,6 +851,8 @@ impl MovieBoxClient {
     ) -> Result<(Value, &'static str), ScraperError> {
         let start_idx = self.active_base_idx.load(Ordering::Relaxed);
         let mut backoff_ms: u64 = 50;
+        let mut saw_not_found = false;
+        let mut saw_other_failure = false;
 
         for i in 0..HOST_POOL.len() {
             if i > 0 {
@@ -828,7 +861,7 @@ impl MovieBoxClient {
             }
             let idx = (start_idx + i) % HOST_POOL.len();
             let base = HOST_POOL[idx];
-            let url = format!("{base}{path_and_query}");
+            let url = build_host_url(base, path_and_query);
 
             let effective_overrides =
                 if !overrides.location_withheld && self.region_blocked.load(Ordering::Relaxed) {
@@ -845,11 +878,48 @@ impl MovieBoxClient {
                 .send_single_host(method, &url, body, auth_token, &effective_overrides)
                 .await
             {
-                Ok(resp) => {
-                    self.absorb_x_user(resp.headers()).await;
-                    let status = resp.status().as_u16();
+                Ok(mut resp) => {
+                    self.absorb_x_user(resp.headers());
+                    let mut status = resp.status().as_u16();
+
+                    // Smart 404 path healing: toggle /wefeed-mobile-bff prefix on edge nodes.
+                    if status == 404 {
+                        if let Some(healed_path) = toggle_bff_prefix(path_and_query) {
+                            let healed_url = build_host_url(base, &healed_path);
+                            if let Ok(healed_resp) = self
+                                .send_single_host(
+                                    method,
+                                    &healed_url,
+                                    body,
+                                    auth_token,
+                                    &effective_overrides,
+                                )
+                                .await
+                            {
+                                self.absorb_x_user(healed_resp.headers());
+                                status = healed_resp.status().as_u16();
+                                resp = healed_resp;
+                            }
+                        }
+                    }
+
+                    if status == 404 {
+                        saw_not_found = true;
+                        log::warn!(
+                            "moviebox host {idx} returned 404 even after path healing: {}",
+                            crate::logging::sanitize_url(&url)
+                        );
+                        self.active_base_idx
+                            .store((idx + 1) % HOST_POOL.len(), Ordering::Relaxed);
+                        continue;
+                    }
+
+                    if status == 401 {
+                        return Err(ScraperError::ApiStatus(401));
+                    }
 
                     if status == 403 {
+                        saw_other_failure = true;
                         let resp_body = resp.text().await.unwrap_or_default();
                         if resp_body.contains(REGION_BLOCK_MESSAGE) {
                             log::warn!(
@@ -874,7 +944,7 @@ impl MovieBoxClient {
                                     )
                                     .await
                                 {
-                                    self.absorb_x_user(retry_resp.headers()).await;
+                                    self.absorb_x_user(retry_resp.headers());
                                     if retry_resp.status().is_success() {
                                         self.active_base_idx.store(idx, Ordering::Relaxed);
                                         if let Ok(val) = self.parse_response(retry_resp).await {
@@ -895,6 +965,7 @@ impl MovieBoxClient {
                     }
 
                     if RETRY_STATUS_CODES.contains(&status) {
+                        saw_other_failure = true;
                         log::warn!(
                             "moviebox host {idx} returned retryable status {status}: {}",
                             crate::logging::sanitize_url(&url)
@@ -917,7 +988,11 @@ impl MovieBoxClient {
 
                     match self.parse_response(resp).await {
                         Ok(val) => return Ok((val, base)),
+                        Err(ScraperError::ApiStatus(401)) => {
+                            return Err(ScraperError::ApiStatus(401));
+                        }
                         Err(error) => {
+                            saw_other_failure = true;
                             log::warn!(
                                 "moviebox host {idx} parse failed: {error} [{}]",
                                 crate::logging::sanitize_url(&url)
@@ -927,6 +1002,7 @@ impl MovieBoxClient {
                     }
                 }
                 Err(error) => {
+                    saw_other_failure = true;
                     log::warn!(
                         "moviebox host {idx} request failed: {error} [{}]",
                         crate::logging::sanitize_url(&url)
@@ -936,6 +1012,10 @@ impl MovieBoxClient {
                     continue;
                 }
             }
+        }
+
+        if saw_not_found && !saw_other_failure {
+            return Err(ScraperError::ApiStatus(404));
         }
 
         log::error!("moviebox: all hosts exhausted for [redacted]");
@@ -948,25 +1028,55 @@ impl MovieBoxClient {
             return Err(ScraperError::ApiStatus(status.as_u16()));
         }
 
-        let raw_text = match resp.text().await {
-            Ok(t) => t,
-            Err(e) => return Err(ScraperError::Reqwest(e)),
-        };
+        let raw_text = resp.text().await?;
+        if raw_text.trim().eq_ignore_ascii_case("ok") {
+            return Ok(json!({}));
+        }
 
         let body_val: Value =
             match tokio::task::spawn_blocking(move || serde_json::from_str(&raw_text)).await {
                 Ok(Ok(v)) => v,
                 Ok(Err(e)) => return Err(ScraperError::Json(e)),
-                Err(_) => {
-                    return Err(ScraperError::HostsExhausted);
-                }
+                Err(_) => return Err(ScraperError::HostsExhausted),
             };
 
-        if let Some(data) = body_val.get("data") {
+        if let Some(code) = body_val.get("code").and_then(Value::as_i64) {
+            let has_data = body_val.get("data").is_some_and(|d| !d.is_null());
+            if !has_data && matches!(code, 401 | 403 | 407 | 429) {
+                return Err(ScraperError::ApiStatus(code as u16));
+            }
+        }
+
+        if let Some(data) = body_val.get("data").filter(|d| !d.is_null()) {
             Ok(data.clone())
         } else {
             Ok(body_val)
         }
+    }
+}
+
+fn build_host_url(base: &str, path_and_query: &str) -> String {
+    let raw = format!("{base}{path_and_query}");
+    let Ok(parsed) = url::Url::parse(&raw) else {
+        return raw;
+    };
+    let Some(host) = parsed.host_str() else {
+        return raw;
+    };
+    if parsed.query_pairs().any(|(k, _)| k == "host") {
+        return raw;
+    }
+    let sep = if parsed.query().is_some() { '&' } else { '?' };
+    format!("{raw}{sep}host={host}")
+}
+
+fn toggle_bff_prefix(path_and_query: &str) -> Option<String> {
+    if let Some(stripped) = path_and_query.strip_prefix(BFF_PREFIX) {
+        stripped.starts_with('/').then(|| stripped.to_string())
+    } else if path_and_query.starts_with('/') {
+        Some(format!("{BFF_PREFIX}{path_and_query}"))
+    } else {
+        None
     }
 }
 
@@ -988,7 +1098,7 @@ fn strip_query(path_and_query: &str) -> &str {
 
 fn matches_subject_api_endpoint(path_and_query: &str, endpoint: &str) -> bool {
     let path = strip_query(path_and_query);
-    let needle = format!("/wefeed-mobile-bff/subject-api/{endpoint}");
+    let needle = format!("{BFF_PREFIX}/subject-api/{endpoint}");
     let Some(idx) = path.find(&needle) else {
         return false;
     };
@@ -1062,8 +1172,7 @@ fn is_cdn_throttled(data: &Value) -> bool {
 }
 
 fn has_cloudfront_policy(data: &Value) -> bool {
-    let payload = data.get("data").unwrap_or(data);
-    let Some(streams) = payload.get("streams").and_then(Value::as_array) else {
+    let Some(streams) = extract_streams_array(data) else {
         return false;
     };
     streams.iter().any(|stream| {
@@ -1086,8 +1195,7 @@ fn is_edge_cache_only_play_info(data: &Value) -> bool {
     if has_cloudfront_policy(data) {
         return false;
     }
-    let payload = data.get("data").unwrap_or(data);
-    let Some(streams) = payload.get("streams").and_then(Value::as_array) else {
+    let Some(streams) = extract_streams_array(data) else {
         return false;
     };
     let mut saw_edge_cache = false;
@@ -1114,7 +1222,6 @@ fn is_edge_cache_only_play_info(data: &Value) -> bool {
 mod tests {
     use super::*;
     use base64::Engine;
-    use serde_json::json;
 
     #[tokio::test]
     async fn test_client_in_memory_session_reuse() {
@@ -1169,6 +1276,31 @@ mod tests {
             let res = h.await.expect("task join").expect("token result");
             assert_eq!(res, "concurrent_token");
         }
+    }
+
+    #[test]
+    fn test_build_host_url_and_bff_prefix_toggle() {
+        assert_eq!(
+            build_host_url("https://apig.inmoviebox.com", "/wefeed-mobile-bff/subject-api/get?subjectId=1"),
+            "https://apig.inmoviebox.com/wefeed-mobile-bff/subject-api/get?subjectId=1&host=apig.inmoviebox.com"
+        );
+        assert_eq!(
+            build_host_url("https://api6.aoneroom.com", "/wefeed-mobile-bff/user-api/visitor-login"),
+            "https://api6.aoneroom.com/wefeed-mobile-bff/user-api/visitor-login?host=api6.aoneroom.com"
+        );
+        assert_eq!(
+            build_host_url("https://api6.aoneroom.com", "/wefeed-mobile-bff/tab-operating?host=custom.host&tabId=1"),
+            "https://api6.aoneroom.com/wefeed-mobile-bff/tab-operating?host=custom.host&tabId=1"
+        );
+
+        assert_eq!(
+            toggle_bff_prefix("/wefeed-mobile-bff/subject-api/get?subjectId=1").as_deref(),
+            Some("/subject-api/get?subjectId=1")
+        );
+        assert_eq!(
+            toggle_bff_prefix("/subject-api/get?subjectId=1").as_deref(),
+            Some("/wefeed-mobile-bff/subject-api/get?subjectId=1")
+        );
     }
 
     #[test]
@@ -1274,7 +1406,7 @@ mod tests {
             r#"{"Statement":[{"Resource":"https://sacdn.hakunaymatata.com/dash/item1/*"}]}"#;
         let b64 = base64::engine::general_purpose::STANDARD.encode(policy_json.as_bytes());
         let cf_payload = json!({
-            "streams": [{
+            "streamList": [{
                 "format": "MP4",
                 "signCookie": format!("CloudFront-Policy={b64};CloudFront-Signature=abc;")
             }]
