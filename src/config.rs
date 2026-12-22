@@ -26,6 +26,8 @@ pub struct Config {
     pub vlc_path: Option<String>,
     pub mpv_path: Option<String>,
     pub iina_path: Option<String>,
+    pub moviebox_region: Option<String>,
+    pub moviebox_extended_compat: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -49,11 +51,34 @@ impl Default for Config {
             vlc_path: None,
             mpv_path: None,
             iina_path: None,
+            moviebox_region: None,
+            moviebox_extended_compat: false,
         }
     }
 }
 
 pub const APP_NAME: &str = "moviebox-tui";
+
+pub fn normalize_region_code(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.len() == 2 && trimmed.bytes().all(|b| b.is_ascii_alphabetic()) {
+        Some(trimmed.to_ascii_uppercase())
+    } else {
+        None
+    }
+}
+
+pub fn resolved_moviebox_region(configured: Option<&str>) -> String {
+    if let Ok(env_region) = std::env::var("MOVIEBOX_REGION") {
+        if let Some(code) = normalize_region_code(&env_region) {
+            return code;
+        }
+    }
+    if let Some(cfg_region) = configured.and_then(normalize_region_code) {
+        return cfg_region;
+    }
+    "US".to_string()
+}
 
 static TEST_SANDBOX_DIR: std::sync::LazyLock<Option<PathBuf>> = std::sync::LazyLock::new(|| {
     let is_test_binary = cfg!(test)

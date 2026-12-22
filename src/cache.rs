@@ -728,6 +728,9 @@ pub fn clean_old_cache_background() {
                         if metadata.is_dir() {
                             dirs_to_check.push(entry.path());
                         } else if metadata.is_file() {
+                            if entry.file_name() == "moviebox_session.bin" {
+                                continue;
+                            }
                             if let Ok(modified) = metadata.modified() {
                                 if let Ok(elapsed) = modified.elapsed() {
                                     if elapsed.as_secs() > max_age {

@@ -1,4 +1,3 @@
-use crate::providers::moviebox::adapt::is_deprecation_notice_url;
 use crate::providers::moviebox::client::{MovieBoxClient, ScraperError};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -14,12 +13,13 @@ pub fn has_resource_id(row: &Value) -> bool {
 }
 
 pub fn is_missing_link(row: &Value) -> bool {
-    let link_empty = row
+    let raw_link = row
         .get("resourceLink")
         .and_then(Value::as_str)
-        .unwrap_or("")
-        .is_empty();
-    link_empty && !has_resource_id(row) && json_u64(row, "size").unwrap_or(0) > 0
+        .unwrap_or("");
+    let link_unusable =
+        raw_link.is_empty() || crate::providers::moviebox::adapt::is_deprecation_notice_url(raw_link);
+    link_unusable && json_u64(row, "size").unwrap_or(0) > 0
 }
 
 pub async fn fill_missing_links(
@@ -83,15 +83,12 @@ pub async fn fill_missing_links(
     filled
 }
 
-async fn upload_of(
-    client: &MovieBoxClient,
-    subject_id: &str,
-) -> Result<Option<Value>, ScraperError> {
+async fn upload_of(client: &MovieBoxClient, subject_id: &str) -> Result<Option<Value>, ScraperError> {
     if let Some(known) = client.cached_ugc_upload(subject_id) {
         return Ok(Some(known));
     }
 
-    let path = format!("{UPLOAD_OF_SUBJECT_PATH}?subjectId={subject_id}");
+    let path = format!("{UPLOAD_OF_SUBJECT_PATH}?subjectId={}", crate::providers::moviebox::enc_id(subject_id));
     let upload = client.get(&path).await?;
     if json_non_empty_string(&upload, "ugcVideoId").is_none() {
         return Ok(None);
@@ -106,7 +103,7 @@ async fn fill_from_single_upload(
     rows: &mut [Value],
     missing_indices: &[usize],
 ) -> Result<HashSet<usize>, ScraperError> {
-    let path = format!("{UPLOAD_DOWNLOADS_PATH}?ugcVideoId={upload_id}");
+    let path = format!("{UPLOAD_DOWNLOADS_PATH}?ugcVideoId={}", crate::providers::moviebox::enc_id(upload_id));
     let data = client.get(&path).await?;
     let items = data
         .get("items")
@@ -218,7 +215,7 @@ async fn fetch_collection_page(
     page: usize,
 ) -> Result<Value, ScraperError> {
     let path = format!(
-        "{UPLOAD_COLLECTION_DOWNLOADS_PATH}?collectionId={collection_id}&page={page}&perPage={PAGE_SIZE}"
+        "{UPLOAD_COLLECTION_DOWNLOADS_PATH}?collectionId={}&page={page}&perPage={PAGE_SIZE}", crate::providers::moviebox::enc_id(collection_id)
     );
     client.get(&path).await
 }
@@ -251,7 +248,6 @@ fn fill_from(row: &mut Value, upload: &Value) -> bool {
         if res_height == Some(resolution)
             && res_size == Some(size)
             && let (Some(id), Some(url)) = (id, url)
-            && !is_deprecation_notice_url(&url)
         {
             if let Some(obj) = row.as_object_mut() {
                 obj.insert("resourceId".to_string(), Value::String(id));
@@ -339,9 +335,21 @@ mod tests {
             "resolution": 1080,
             "size": 1024
         })));
-        assert!(!is_missing_link(&json!({
+        assert!(is_missing_link(&json!({
             "resourceId": "999",
             "resourceLink": "",
+            "resolution": 720,
+            "size": 1024
+        })));
+        assert!(is_missing_link(&json!({
+            "resourceId": "999",
+            "resourceLink": "https://cdn.aoneroom.com/other/upgrade.mp4",
+            "resolution": 720,
+            "size": 1024
+        })));
+        assert!(!is_missing_link(&json!({
+            "resourceId": "999",
+            "resourceLink": "https://cdn.example.com/ok.mp4",
             "resolution": 720,
             "size": 1024
         })));
@@ -382,29 +390,5 @@ mod tests {
         assert!(fill_from(&mut row, &upload));
         assert_eq!(row["resourceId"], "res_1080");
         assert_eq!(row["resourceLink"], "https://cdn.example.com/1080.mp4");
-    }
-
-    #[test]
-    fn test_fill_from_skips_deprecation_notice_url() {
-        let mut row = json!({
-            "resourceId": "",
-            "resourceLink": "",
-            "resolution": 1080,
-            "size": "1500000000"
-        });
-        let upload = json!({
-            "epTitle": "S1EP3",
-            "resources": [
-                {
-                    "id": "res_notice",
-                    "resolutions": 1080,
-                    "size": 1500000000,
-                    "url": "https://macdn.aoneroom.com/other/2026/10/10/upgrade.mp4"
-                }
-            ]
-        });
-
-        assert!(!fill_from(&mut row, &upload));
-        assert_eq!(row["resourceLink"], "");
     }
 }

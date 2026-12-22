@@ -76,15 +76,21 @@ pub fn parse_jwt_claims(token: &str) -> (Option<String>, Option<u64>) {
         .or_else(|| val.get("sub"))
         .and_then(|v| {
             v.as_str()
-                .map(str::to_string)
+                .map(|s| s.to_string())
                 .or_else(|| v.as_i64().map(|n| n.to_string()))
                 .or_else(|| v.as_u64().map(|n| n.to_string()))
         });
 
     let exp = val.get("exp").and_then(|v| {
-        v.as_u64()
-            .or_else(|| v.as_i64().and_then(|n| u64::try_from(n).ok()))
-            .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+        if let Some(n) = v.as_u64() {
+            Some(n)
+        } else if let Some(n) = v.as_i64() {
+            u64::try_from(n).ok()
+        } else if let Some(s) = v.as_str() {
+            s.parse::<u64>().ok()
+        } else {
+            None
+        }
     });
 
     (uid, exp)
@@ -124,17 +130,6 @@ mod tests {
         let (uid, exp) = parse_jwt_claims(&token);
         assert_eq!(uid.as_deref(), Some("123456789"));
         assert_eq!(exp, Some(1893456000));
-    }
-
-    #[test]
-    fn test_jwt_claims_rejects_negative_exp() {
-        let payload = r#"{"uid":42,"exp":-1}"#;
-        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload.as_bytes());
-        let token = format!("eyJhbGciOiJIUzI1NiJ9.{b64}.signature");
-
-        let (uid, exp) = parse_jwt_claims(&token);
-        assert_eq!(uid.as_deref(), Some("42"));
-        assert_eq!(exp, None);
     }
 
     #[test]

@@ -123,6 +123,41 @@ pub fn http_client_builder() -> reqwest::ClientBuilder {
     http_client_builder_base().timeout(std::time::Duration::from_secs(60))
 }
 
+pub fn build_http_client<F>(make: F) -> reqwest::Client
+where
+    F: Fn() -> reqwest::ClientBuilder,
+{
+    match make().build() {
+        Ok(client) => client,
+        Err(e) => {
+            log::error!("http client build failed ({e}); retrying without proxy env");
+            make().no_proxy().build().unwrap_or_else(|e2| {
+                log::error!("http client build without proxy also failed ({e2}); using default client");
+                reqwest::Client::new()
+            })
+        }
+    }
+}
+
+pub async fn read_capped(resp: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, String> {
+    use futures::StreamExt;
+    let mut out = Vec::new();
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        if out.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(format!("response exceeds {max_bytes} byte cap"));
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
+pub async fn read_capped_text(resp: reqwest::Response, max_bytes: usize) -> Result<String, String> {
+    let bytes = read_capped(resp, max_bytes).await?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 pub async fn probe_url(url: &str, timeout: std::time::Duration) -> bool {
     static PROBE_CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
         http_client_builder_base()

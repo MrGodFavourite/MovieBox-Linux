@@ -194,6 +194,8 @@ impl App {
         state.auto_update = config.auto_update;
         state.last_update_check = config.last_update_check;
         state.moviebox_enabled = config.moviebox_enabled;
+        state.moviebox_region = config.moviebox_region;
+        state.moviebox_extended_compat = config.moviebox_extended_compat;
         state.fourkhdhub_enabled = config.fourkhdhub_enabled;
         state.dramachi_enabled = config.dramachi_enabled;
         state.bdix_circleftp_enabled = config.bdix_circleftp_enabled;
@@ -329,6 +331,8 @@ impl App {
             active_provider: self.state.active_provider,
             active_theme: self.state.active_theme_kind.clone(),
             moviebox_enabled: self.state.moviebox_enabled,
+            moviebox_region: self.state.moviebox_region.clone(),
+            moviebox_extended_compat: self.state.moviebox_extended_compat,
             fourkhdhub_enabled: self.state.fourkhdhub_enabled,
             dramachi_enabled: self.state.dramachi_enabled,
             bdix_circleftp_enabled: self.state.bdix_circleftp_enabled,

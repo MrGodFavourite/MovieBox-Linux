@@ -44,6 +44,16 @@ impl MovieBoxService {
         }
     }
 
+    pub fn set_moviebox_extended_compat(&self, enabled: bool) {
+        self.client.set_extended_compat(enabled);
+    }
+
+    pub async fn run_moviebox_self_test(
+        &self,
+    ) -> crate::providers::moviebox::client::SelfTestReport {
+        self.client.run_self_test().await
+    }
+
     pub fn capabilities(&self, provider: ProviderKind) -> crate::providers::ProviderCapabilities {
         match provider {
             ProviderKind::MovieBox => Provider::capabilities(&self.client),
@@ -262,6 +272,16 @@ impl MovieBoxService {
                 &mut all_captions,
                 &mut seen_urls,
                 crate::providers::moviebox::adapt::captions_json_to_options(&payload),
+            );
+        }
+        if let Some(play_info) = self
+            .client
+            .cached_play_info(&format!("{subject_id}:{season}:{episode}"))
+        {
+            Self::append_unique_captions(
+                &mut all_captions,
+                &mut seen_urls,
+                crate::providers::moviebox::adapt::play_info_subtitles(&play_info),
             );
         }
         for res in sibling_results {
