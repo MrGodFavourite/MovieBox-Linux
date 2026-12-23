@@ -329,7 +329,10 @@ pub(crate) fn extract_host_authority(url: &str) -> Option<String> {
 }
 
 pub(crate) fn should_forward_header(forward_all: bool, name: &str) -> bool {
-    forward_all || name.eq_ignore_ascii_case("user-agent") || name.eq_ignore_ascii_case("referer")
+    forward_all
+        || name.eq_ignore_ascii_case("user-agent")
+        || name.eq_ignore_ascii_case("referer")
+        || name.eq_ignore_ascii_case("origin")
 }
 
 async fn handle_connection(
